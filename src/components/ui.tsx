@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { ArrowUpRight, CircleHelp, Inbox, X } from "lucide-react";
+
+export function PageHeading({ eyebrow, title, description, action }: {
+  eyebrow: string; title: string; description?: string; action?: ReactNode;
+}) {
+  return <div className="page-heading">
+    <div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="muted page-subtitle">{description}</p>}</div>
+    {action && <div className="page-action">{action}</div>}
+  </div>;
+}
+
+export function Panel({ title, subtitle, action, children, className = "" }: {
+  title?: string; subtitle?: string; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return <section className={`panel ${className}`}>
+    {(title || action) && <div className="panel-header"><div>{title && <h2>{title}</h2>}{subtitle && <p>{subtitle}</p>}</div>{action}</div>}
+    <div className="panel-body">{children}</div>
+  </section>;
+}
+
+export function EmptyState({ title, description, compact = false }: {
+  title: string; description: string; compact?: boolean;
+}) {
+  return <div className={`empty-state ${compact ? "empty-compact" : ""}`}>
+    <span className="empty-icon" aria-hidden="true"><Inbox size={19} strokeWidth={1.6} /></span>
+    <strong>{title}</strong><p>{description}</p>
+  </div>;
+}
+
+export function EvidenceTag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "success" | "warning" | "cyan" }) {
+  return <span className={`evidence-tag tag-${tone}`}>{children}</span>;
+}
+
+export function Metric({ label, value, note, tone }: {
+  label: string; value: ReactNode; note: string; tone?: "success" | "cyan";
+}) {
+  return <div className="metric"><div className="metric-top"><span>{label}</span><CircleHelp size={13} aria-hidden="true" /></div><strong className={tone ? `metric-${tone}` : ""}>{value}</strong><small>{note}</small></div>;
+}
+
+export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="inline-link" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in new tab)</span></a>;
+}
+
+export function Modal({ open, title, description, onClose, children, className = "" }: {
+  open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; className?: string;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    (panel?.querySelector<HTMLElement>("input:not([type='hidden']),textarea,select") ??
+      panel?.querySelector<HTMLElement>("button,[tabindex]"))?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+      if (event.key !== "Tab" || !panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex='-1'])"));
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; returnFocus.current?.focus(); };
+  }, [open, onClose]);
+  if (!open) return null;
+  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={panelRef} role="dialog" aria-modal="true" aria-label={title} aria-describedby={description ? "dialog-description" : undefined} className={`modal-panel ${className}`}>
+      <div className="modal-header"><div><h2>{title}</h2>{description && <p id="dialog-description">{description}</p>}</div><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={17} /></button></div>
+      {children}
+    </div>
+  </div>;
+}

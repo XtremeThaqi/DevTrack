@@ -1,0 +1,121 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Activity, ArrowLeftToLine, ArrowRightToLine, Blocks, ChevronDown, ChevronRight, Code2, FileText, FlaskConical, FolderKanban, House, LayoutDashboard, ListChecks, Menu, Search, Settings, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useDemo } from "@/state/demo-context";
+import { projectHref } from "@/lib/utils";
+import { Modal } from "./ui";
+
+const globalNav: { label: string; href: string; icon: LucideIcon }[] = [
+  { label: "Home", href: "/", icon: House },
+  { label: "Projects", href: "/projects", icon: FolderKanban },
+];
+const projectNav: { label: string; segment: string; icon: LucideIcon }[] = [
+  { label: "Overview", segment: "", icon: LayoutDashboard },
+  { label: "Development Days", segment: "days", icon: ListChecks },
+  { label: "Task Board", segment: "board", icon: Blocks },
+  { label: "API & Architecture", segment: "architecture", icon: Code2 },
+  { label: "Tests & CI", segment: "tests", icon: FlaskConical },
+  { label: "Mentor Reports", segment: "reports", icon: FileText },
+];
+
+function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
+  href: string; icon: LucideIcon; label: string; active: boolean; onClick?: () => void; collapsed?: boolean;
+}) {
+  return <Link href={href} onClick={onClick} className={`nav-link ${active ? "nav-active" : ""}`} aria-current={active ? "page" : undefined} title={collapsed ? label : undefined}>
+    <Icon size={17} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">{label}</span>
+  </Link>;
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { projects } = useDemo();
+  const prefersReduced = useReducedMotion();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  const routeProjectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
+  const currentProject = projects.find((project) => project.id === routeProjectId) ?? projects[0];
+  const isLogin = pathname === "/login";
+  const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault(); setCommandOpen(true);
+      }
+      if (event.key === "Escape") closeMenus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closeMenus]);
+  useEffect(() => { if (commandOpen) searchRef.current?.focus(); }, [commandOpen]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const nav = mobileNavRef.current;
+    const trigger = mobileTriggerRef.current;
+    nav?.querySelector<HTMLElement>(".mobile-close")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !nav) return;
+      const items = Array.from(nav.querySelectorAll<HTMLElement>("a[href],button:not(:disabled)"))
+        .filter((item) => getComputedStyle(item).display !== "none");
+      if (!items.length) return;
+      if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items[items.length - 1].focus(); }
+      else if (!event.shiftKey && document.activeElement === items[items.length - 1]) { event.preventDefault(); items[0].focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); trigger?.focus(); };
+  }, [mobileOpen]);
+
+  if (isLogin) return <main className="login-route">{children}</main>;
+  const activeProject = routeProjectId ?? "sofra";
+  const commands = [
+    ...globalNav.map((item) => ({ label: item.label, href: item.href, group: "Global" })),
+    ...projectNav.map((item) => ({ label: item.label, href: projectHref(activeProject, item.segment), group: "Workspace" })),
+    { label: "Settings", href: "/settings", group: "Account" },
+  ].filter((item) => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+
+  const sidebar = <div className="sidebar-inner">
+    <div className="brand-row"><Link href="/" onClick={closeMenus} className="brand" aria-label="DevTrack home"><span className="brand-mark"><Activity size={18} strokeWidth={2.3} /></span><span className="brand-name">DevTrack</span></Link><button className="icon-button mobile-close" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={19} /></button></div>
+    <div className="sidebar-content">
+      <p className="nav-heading">Workspace</p>
+      <nav aria-label="Global navigation">{globalNav.map((item) => <NavLink key={item.href} {...item} active={pathname === item.href} onClick={closeMenus} collapsed={collapsed} />)}</nav>
+      <div className="project-switch-wrap">
+        <button className="project-switch" aria-label={`Current project: ${currentProject.name}. Switch project`} aria-expanded={switcherOpen} onClick={() => setSwitcherOpen((value) => !value)}>
+          <span className="project-monogram">{currentProject.name[0]}</span><span className="switch-copy"><strong>{currentProject.name}</strong><small>{currentProject.kind === "example" ? "Example project" : currentProject.kind === "session" ? "Session project" : "Populated workspace"}</small></span><ChevronDown size={14} className="switch-chevron" />
+        </button>
+        {switcherOpen && <div className="switch-menu" aria-label="Projects">{projects.filter((project) => !project.archived).map((project) => <button key={project.id} onClick={() => { closeMenus(); router.push(projectHref(project.id)); }}><span className="project-monogram">{project.name[0]}</span><span><strong>{project.name}</strong><small>{project.kind === "example" ? "Example" : project.kind === "session" ? "Session only" : "Populated"}</small></span></button>)}</div>}
+      </div>
+      <p className="nav-heading project-nav-heading">Project navigation</p>
+      <nav aria-label="Project navigation">{projectNav.map((item) => {
+        const href = projectHref(activeProject, item.segment);
+        return <NavLink key={item.label} href={href} icon={item.icon} label={item.label} active={pathname === href} onClick={closeMenus} collapsed={collapsed} />;
+      })}</nav>
+    </div>
+    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">Supplied snapshot<br /><small>No live sync connected</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} /><button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
+  </div>;
+
+  return <div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    <aside className="sidebar" aria-label="Main sidebar">{sidebar}</aside>
+    <header className="mobile-topbar"><button ref={mobileTriggerRef} className="icon-button" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Link className="mobile-brand" href="/"><span className="brand-mark"><Activity size={16} /></span>DevTrack</Link><button className="icon-button" aria-label="Search screens" onClick={() => setCommandOpen(true)}><Search size={18} /></button></header>
+    <AnimatePresence>{mobileOpen && <motion.div className="mobile-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeMenus}><motion.aside ref={mobileNavRef} className="mobile-sidebar" initial={{ x: prefersReduced ? 0 : -250 }} animate={{ x: 0 }} exit={{ x: prefersReduced ? 0 : -250 }} transition={{ duration: prefersReduced ? 0 : 0.16 }} onClick={(event) => event.stopPropagation()} aria-label="Mobile navigation">{sidebar}</motion.aside></motion.div>}</AnimatePresence>
+    <div className="main-column"><div className="desktop-topbar"><div className="breadcrumb"><span>DevTrack</span><ChevronRight size={13} /><span>{routeProjectId ? currentProject.name : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : "Home"}</span></div><div className="topbar-actions"><span className="topbar-snapshot"><span className="snapshot-dot" /> Snapshot data</span><button className="search-trigger" onClick={() => setCommandOpen(true)} aria-label="Search screens and commands"><Search size={15} /><span>Search screens</span><kbd>⌘ K</kbd></button><Link href="/settings" className="icon-button" title="Settings" aria-label="Settings"><Settings size={17} /></Link></div></div>
+      <motion.main id="main-content" key={pathname} initial={prefersReduced ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.17 }} className="content" tabIndex={-1}>{children}</motion.main>
+    </div>
+    <Modal open={commandOpen} title="Go to a screen" description="Search the DevTrack prototype. Press Escape to close." onClose={() => setCommandOpen(false)} className="command-modal">
+      <div className="command-input-row"><Search size={18} /><input ref={searchRef} className="command-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search screens…" aria-label="Search screens" /><kbd>ESC</kbd></div>
+      <div className="command-results">{commands.length ? commands.map((item) => <button key={item.href} onClick={() => { setCommandOpen(false); setQuery(""); router.push(item.href); }}><span>{item.label}</span><small>{item.group}</small></button>) : <p className="muted command-empty">No matching screens</p>}</div>
+    </Modal>
+  </div>;
+}

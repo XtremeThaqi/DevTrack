@@ -1,0 +1,69 @@
+"use client";
+
+import { useCallback, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { ArrowRight, Pin, Plus, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { SnapshotNotice } from "@/components/facts";
+import { EmptyState, EvidenceTag, Modal, PageHeading } from "@/components/ui";
+import { type Project, type ProjectStatus } from "@/lib/mock-data";
+import { filterProjects, projectHref } from "@/lib/utils";
+import { useDemo } from "@/state/demo-context";
+
+type FormState = Pick<Project, "name" | "description" | "repository" | "stack" | "startDate" | "deadline" | "status">;
+const blank: FormState = { name: "", description: "", repository: "", stack: "", startDate: "", deadline: "", status: "Unspecified" };
+
+export default function ProjectsPage() {
+  const { projects, createProject, updateProject } = useDemo();
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("all");
+  const [sort, setSort] = useState("pinned");
+  const [editing, setEditing] = useState<Project | "new" | null>(null);
+  const [form, setForm] = useState<FormState>(blank);
+  const [confirm, setConfirm] = useState<Project | null>(null);
+  const [message, setMessage] = useState("");
+  const closeForm = useCallback(() => setEditing(null), []);
+  const closeConfirm = useCallback(() => setConfirm(null), []);
+  const rows = filterProjects(projects, query, kind, sort);
+  const openCreate = () => { setForm(blank); setEditing("new"); };
+  const openEdit = (project: Project) => {
+    setForm({ name: project.name, description: project.description, repository: project.repository ?? "", stack: project.stack ?? "", startDate: project.startDate ?? "", deadline: project.deadline ?? "", status: project.status });
+    setEditing(project);
+  };
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!form.name.trim()) return;
+    const input = { ...form, name: form.name.trim() };
+    if (editing === "new") createProject(input);
+    else if (editing) updateProject(editing.id, { ...input, sessionEdited: true });
+    setEditing(null);
+    setMessage("Updated for this session only. Reloading clears the change.");
+  };
+  const toggleArchive = () => {
+    if (!confirm) return;
+    updateProject(confirm.id, { archived: !confirm.archived, sessionEdited: true });
+    setMessage(`${confirm.archived ? "Restored" : "Archived"} for this session only.`);
+    setConfirm(null);
+  };
+
+  return <>
+    <PageHeading eyebrow="DevTrack / Directory" title="Projects" description="One populated workspace. Example projects contain no imported data." action={<button className="btn btn-primary" onClick={openCreate}><Plus size={14} /> New project</button>} />
+    <SnapshotNotice />
+    <div className="callout mb-5"><SlidersHorizontal size={16} /><p>Creating, editing, pinning, and archiving changes only this open session. Nothing is saved to a server or GitHub; a reload restores the original directory.</p></div>
+    <div className="toolbar"><label className="sr-only" htmlFor="project-search">Search projects</label><div className="relative flex-1 min-w-[200px] max-w-[280px]"><Search size={15} className="muted absolute left-3 top-2.5" aria-hidden="true" /><input id="project-search" className="input !pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></div><label className="sr-only" htmlFor="project-filter">Filter projects</label><select id="project-filter" className="select" value={kind} onChange={(event) => setKind(event.target.value)}><option value="all">All current</option><option value="populated">Populated</option><option value="example">Examples</option><option value="session">Session projects</option><option value="archived">Archived</option></select><label className="sr-only" htmlFor="project-sort">Sort projects</label><select id="project-sort" className="select" value={sort} onChange={(event) => setSort(event.target.value)}><option value="pinned">Pinned first</option><option value="name">Name A–Z</option></select></div>
+    {message && <p role="status" className="success mb-3 text-[11px]">{message}</p>}
+    {rows.length ? <div>{rows.map((project) => <article className="project-row" key={project.id}><span className="project-monogram" aria-hidden="true">{project.name[0]?.toUpperCase()}</span><div className="project-row-body"><div className="project-row-title"><h2>{project.name}</h2><EvidenceTag tone={project.kind === "populated" ? "success" : "neutral"}>{project.kind === "populated" ? "POPULATED" : project.kind === "example" ? "EXAMPLE" : "SESSION DEMO"}</EvidenceTag>{project.sessionEdited && <EvidenceTag tone="cyan">SESSION EDIT</EvidenceTag>}{project.archived && <EvidenceTag tone="warning">ARCHIVED</EvidenceTag>}</div><p>{project.repository || project.description || "Details not supplied"}</p><p className={project.kind === "populated" ? "success" : "muted"}>{project.id === "sofra" ? "Day 2 merged · PR #3 open at last report" : project.kind === "example" ? "No source data imported" : "Session project · no live connection"}</p></div><div className="project-row-actions"><button className="icon-button" onClick={() => updateProject(project.id, { pinned: !project.pinned, sessionEdited: true })} aria-label={`${project.pinned ? "Unpin" : "Pin"} ${project.name}`} title={project.pinned ? "Unpin" : "Pin"}><Pin size={15} fill={project.pinned ? "currentColor" : "none"} /></button><button className="btn" onClick={() => openEdit(project)}>Edit</button><button className="btn" onClick={() => setConfirm(project)}>{project.archived ? "Restore" : "Archive"}</button><Link className="btn" href={projectHref(project.id)}>Open <ArrowRight size={13} /></Link></div></article>)}</div> : <EmptyState title="No matching projects" description="Try a different search or filter. The initial examples can be shown from All current." />}
+    <Modal open={editing !== null} title={editing === "new" ? "New session project" : `Edit ${editing?.name ?? "project"}`} description="Changes exist only in this open session; no account or repository is updated." onClose={closeForm}>
+      <form className="modal-content form-grid" onSubmit={save}>
+        <label className="field form-wide">Project name <input className="input" required maxLength={80} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+        <label className="field form-wide">Description <textarea className="textarea" rows={2} maxLength={300} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+        <label className="field">Technology stack <input className="input" value={form.stack} onChange={(event) => setForm({ ...form, stack: event.target.value })} /></label>
+        <label className="field">Status <select className="select" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as ProjectStatus })}><option>Unspecified</option><option>Active</option><option>Paused</option><option>Completed</option></select></label>
+        <label className="field form-wide">Repository URL <input className="input" type="url" placeholder="https://github.com/owner/repo" value={form.repository} onChange={(event) => setForm({ ...form, repository: event.target.value })} /></label>
+        <label className="field">Start date <input className="input" type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} /></label>
+        <label className="field">Deadline <input className="input" type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} /></label>
+        <div className="form-actions"><button type="button" className="btn" onClick={closeForm}>Cancel</button><button type="submit" className="btn btn-primary">Apply for session</button></div>
+      </form>
+    </Modal>
+    <Modal open={confirm !== null} title={confirm?.archived ? "Restore project?" : "Archive project?"} description="The directory changes for this session only. The repository and source data are unaffected." onClose={closeConfirm}><div className="modal-content"><p className="secondary text-[12px]">{confirm?.name}</p><div className="form-actions mt-5"><button className="btn" onClick={closeConfirm}>Cancel</button><button className="btn btn-danger" onClick={toggleArchive}>{confirm?.archived ? <RotateCcw size={14} /> : null}{confirm?.archived ? "Restore for session" : "Archive for session"}</button></div></div></Modal>
+  </>;
+}
