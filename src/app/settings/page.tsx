@@ -3,8 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CircleHelp, Github, LockKeyhole, Save, Settings2 } from "lucide-react";
 import { EvidenceTag, PageHeading, Panel } from "@/components/ui";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { SavedSettings } from "@/components/saved-settings";
 
 export default function SettingsPage() {
+  const configured = isSupabaseConfigured();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [density, setDensity] = useState<"compact" | "comfortable">("compact");
@@ -19,6 +22,7 @@ export default function SettingsPage() {
     event.preventDefault();
     setMessage("Profile preview applied for this session only. No account was updated.");
   };
+  if (configured) return <SavedSettings />;
   return <>
     <PageHeading eyebrow="DevTrack / Account" title="Settings" description="Adjust the local interface preview and inspect connection states." />
     <div className="callout mb-5"><Settings2 size={16} /><p>Settings are held in memory for this session. No account, browser storage, or external service is updated.</p></div>

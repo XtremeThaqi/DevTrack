@@ -1,0 +1,52 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Github, Save, Settings2 } from "lucide-react";
+import { dataRequest } from "@/lib/data-client";
+import { useDemo } from "@/state/demo-context";
+import { EvidenceTag, PageHeading, Panel } from "./ui";
+
+type Profile = { display_name: string };
+type Preferences = { density: "compact" | "comfortable"; reduce_motion: boolean; time_zone: string };
+const defaults: Preferences = { density: "compact", reduce_motion: false, time_zone: "Europe/Pristina" };
+export function SavedSettings() {
+  const { projects, refresh } = useDemo();
+  const [name, setName] = useState("");
+  const [preferences, setPreferences] = useState<Preferences>(defaults);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.all([dataRequest<Profile | null>("profiles"), dataRequest<Preferences | null>("user_preferences")]).then(([profile, prefs]) => {
+      if (active) { setName(profile?.display_name ?? ""); setPreferences(prefs ?? defaults); setLoading(false); }
+    }).catch((cause) => { if (active) { setError(cause instanceof Error ? cause.message : "Settings unavailable."); setLoading(false); } });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("density-comfortable", preferences.density === "comfortable");
+    document.body.classList.toggle("motion-off", preferences.reduce_motion);
+    return () => { document.body.classList.remove("density-comfortable", "motion-off"); };
+  }, [preferences.density, preferences.reduce_motion]);
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setError(""); setMessage("");
+    try { await Promise.all([dataRequest("profiles", "PATCH", { display_name: name }), dataRequest("user_preferences", "PATCH", preferences)]); setMessage("Settings saved to your account."); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Settings could not be saved."); }
+  };
+  const addSofra = async () => {
+    setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/seed-sofra", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Import failed.");
+      await refresh(); setMessage("Sofra snapshot added to your account.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Import failed."); }
+  };
+  return <>
+    <PageHeading eyebrow="DevTrack / Account" title="Settings" description="Personal preferences and account data." />
+    {loading && <p role="status" className="muted mb-4">Loading settings…</p>}
+    {error && <p role="alert" className="blocked mb-4">{error}</p>}
+    {message && <p role="status" className="success mb-4">{message}</p>}
+    <div className="dashboard-grid"><div className="dashboard-stack"><Panel title="Profile & appearance" subtitle="Saved to your account"><form className="form-grid" onSubmit={(event) => void save(event)}><label className="field form-wide">Display name <input className="input" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label><label className="field">Information density <select className="select" value={preferences.density} onChange={(event) => setPreferences({ ...preferences, density: event.target.value as Preferences["density"] })}><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label><label className="field">Time zone <input className="input" maxLength={64} value={preferences.time_zone} onChange={(event) => setPreferences({ ...preferences, time_zone: event.target.value })} /></label><label className="field form-wide flex items-center gap-3"><input type="checkbox" checked={preferences.reduce_motion} onChange={(event) => setPreferences({ ...preferences, reduce_motion: event.target.checked })} /> Reduce nonessential motion</label><div className="form-actions"><button className="btn btn-primary" type="submit" disabled={loading}><Save size={14} /> Save settings</button></div></form></Panel><Panel title="Optional Sofra snapshot" subtitle="Only added when you choose"><p className="secondary text-[12px]">Imports the supplied Day 2, Day 3, test and deadline facts. It does not connect to GitHub.</p><button className="btn mt-4" onClick={() => void addSofra()} disabled={projects.some((project) => project.kind === "populated")}>{projects.some((project) => project.kind === "populated") ? "Sofra already added" : "Add Sofra snapshot"}</button></Panel></div><div className="dashboard-stack"><Panel title="GitHub connection" action={<EvidenceTag>DISCONNECTED</EvidenceTag>}><div className="flex gap-3"><Github size={18} className="muted" /><p className="secondary text-[12px]">No repository synchronization is connected. Links and verification notes are user records.</p></div></Panel><Panel title="Account security" action={<Settings2 size={16} className="muted" />}><p className="secondary text-[12px]">Authentication is handled by the configured Supabase project. Password reset is available from the sign-in screen.</p></Panel></div></div>
+  </>;
+}

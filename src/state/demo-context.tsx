@@ -1,28 +1,60 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { seedProjects, type Project } from "@/lib/mock-data";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { dataRequest, listAll } from "@/lib/data-client";
+
+type ProjectRow = { id: string; name: string; description: string; repository_url: string | null; stack: string; start_date: string | null; deadline_at: string | null; status: Project["status"]; pinned: boolean; archived_at: string | null; source_type: string };
+function fromRow(row: ProjectRow): Project { return { id: row.id, name: row.name, description: row.description, repository: row.repository_url ?? undefined, stack: row.stack, startDate: row.start_date ?? undefined, deadline: row.deadline_at?.slice(0, 10), status: row.status, pinned: row.pinned, archived: Boolean(row.archived_at), kind: row.source_type === "sofra_seed" ? "populated" : "session" }; }
+function toRow(project: Partial<Project>) { return {
+  ...(project.name !== undefined && { name: project.name }), ...(project.description !== undefined && { description: project.description }),
+  ...(project.repository !== undefined && { repository_url: project.repository || null }),
+  ...(project.stack !== undefined && { stack: project.stack }),
+  ...(project.startDate !== undefined && { start_date: project.startDate || null }),
+  ...(project.deadline !== undefined && { deadline_at: project.deadline ? `${project.deadline}T23:59:00+01:00` : null }),
+  ...(project.status !== undefined && { status: project.status }), ...(project.pinned !== undefined && { pinned: project.pinned }),
+  ...(project.archived !== undefined && { archived_at: project.archived ? new Date().toISOString() : null }),
+}; }
 
 interface DemoContextValue {
   projects: Project[];
-  createProject: (project: Omit<Project, "id" | "kind" | "pinned" | "archived">) => string;
-  updateProject: (id: string, patch: Partial<Project>) => void;
+  configured: boolean;
+  loading: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+  createProject: (project: Omit<Project, "id" | "kind" | "pinned" | "archived">) => Promise<string>;
+  updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
 
 export function DemoProvider({ children }: { children: ReactNode }) {
-  const [projects, setProjects] = useState<Project[]>(seedProjects);
+  const configured = isSupabaseConfigured();
+  const [projects, setProjects] = useState<Project[]>(configured ? [] : seedProjects);
+  const [loading, setLoading] = useState(configured);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    if (!configured) return;
+    setLoading(true); setError("");
+    try { setProjects((await listAll<ProjectRow>("projects")).map(fromRow)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Projects could not be loaded."); }
+    finally { setLoading(false); }
+  }, [configured]);
+  useEffect(() => { if (configured) void Promise.resolve().then(refresh); }, [configured, refresh]);
   const value = useMemo<DemoContextValue>(() => ({
-    projects,
-    createProject: (input) => {
+    projects, configured, loading, error, refresh,
+    createProject: async (input) => {
+      if (configured) { const row = await dataRequest<ProjectRow>("projects", "POST", toRow(input)); setProjects((current) => [...current, fromRow(row)]); return row.id; }
       const id = `session-${crypto.randomUUID()}`;
       setProjects((current) => [...current, { ...input, id, kind: "session", pinned: false, archived: false }]);
       return id;
     },
-    updateProject: (id, patch) => setProjects((current) =>
-      current.map((project) => project.id === id ? { ...project, ...patch } : project)),
-  }), [projects]);
+    updateProject: async (id, patch) => {
+      if (configured) { const row = await dataRequest<ProjectRow>("projects", "PATCH", toRow(patch), { id }); setProjects((current) => current.map((project) => project.id === id ? fromRow(row) : project)); return; }
+      setProjects((current) => current.map((project) => project.id === id ? { ...project, ...patch } : project));
+    },
+  }), [projects, configured, loading, error, refresh]);
 
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }

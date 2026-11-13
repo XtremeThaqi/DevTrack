@@ -5,9 +5,11 @@ import { ArrowRight, Activity, CircleHelp } from "lucide-react";
 import { ActivityList, MilestoneList, SnapshotNotice, SofraSpotlight, TestSnapshotChart } from "@/components/facts";
 import { EmptyState, Metric, PageHeading, Panel } from "@/components/ui";
 import { useDemo } from "@/state/demo-context";
+import { SavedHome } from "@/components/saved-home";
 
 export default function HomePage() {
-  const { projects } = useDemo();
+  const { projects, configured } = useDemo();
+  if (configured) return <SavedHome />;
   const sessionCount = projects.filter((project) => project.kind === "session" && !project.archived).length;
   return <>
     <PageHeading eyebrow="DevTrack / Home" title="Development, at a glance" description="A focused view across your project work." action={<Link className="btn" href="/projects">Browse projects <ArrowRight size={14} /></Link>} />

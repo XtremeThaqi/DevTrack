@@ -9,6 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useDemo } from "@/state/demo-context";
 import { projectHref } from "@/lib/utils";
 import { Modal } from "./ui";
+import { signOut } from "@/app/auth/actions";
 
 const globalNav: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Home", href: "/", icon: House },
@@ -34,7 +35,7 @@ function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { projects } = useDemo();
+  const { projects, configured } = useDemo();
   const prefersReduced = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -46,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mobileNavRef = useRef<HTMLElement>(null);
   const routeProjectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const currentProject = projects.find((project) => project.id === routeProjectId) ?? projects[0];
-  const isLogin = pathname === "/login";
+  const isLogin = pathname === "/login" || pathname.startsWith("/auth/");
   const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
 
   useEffect(() => {
@@ -91,8 +92,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <p className="nav-heading">Workspace</p>
       <nav aria-label="Global navigation">{globalNav.map((item) => <NavLink key={item.href} {...item} active={pathname === item.href} onClick={closeMenus} collapsed={collapsed} />)}</nav>
       <div className="project-switch-wrap">
-        <button className="project-switch" aria-label={`Current project: ${currentProject.name}. Switch project`} aria-expanded={switcherOpen} onClick={() => setSwitcherOpen((value) => !value)}>
-          <span className="project-monogram">{currentProject.name[0]}</span><span className="switch-copy"><strong>{currentProject.name}</strong><small>{currentProject.kind === "example" ? "Example project" : currentProject.kind === "session" ? "Session project" : "Populated workspace"}</small></span><ChevronDown size={14} className="switch-chevron" />
+        <button className="project-switch" aria-label={`Current project: ${currentProject?.name ?? "None"}. Switch project`} aria-expanded={switcherOpen} onClick={() => setSwitcherOpen((value) => !value)}>
+          <span className="project-monogram">{currentProject?.name[0] ?? "·"}</span><span className="switch-copy"><strong>{currentProject?.name ?? "No projects"}</strong><small>{currentProject?.kind === "example" ? "Example project" : currentProject?.kind === "session" ? configured ? "Saved project" : "Session project" : currentProject ? "Populated workspace" : "Create a project"}</small></span><ChevronDown size={14} className="switch-chevron" />
         </button>
         {switcherOpen && <div className="switch-menu" aria-label="Projects">{projects.filter((project) => !project.archived).map((project) => <button key={project.id} onClick={() => { closeMenus(); router.push(projectHref(project.id)); }}><span className="project-monogram">{project.name[0]}</span><span><strong>{project.name}</strong><small>{project.kind === "example" ? "Example" : project.kind === "session" ? "Session only" : "Populated"}</small></span></button>)}</div>}
       </div>
@@ -102,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         return <NavLink key={item.label} href={href} icon={item.icon} label={item.label} active={pathname === href} onClick={closeMenus} collapsed={collapsed} />;
       })}</nav>
     </div>
-    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">Supplied snapshot<br /><small>No live sync connected</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} /><button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
+    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? "Account workspace" : "Supplied snapshot"}<br /><small>No live GitHub sync</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit">Sign out</button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
   </div>;
 
   return <div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>
@@ -110,10 +111,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     <aside className="sidebar" aria-label="Main sidebar">{sidebar}</aside>
     <header className="mobile-topbar"><button ref={mobileTriggerRef} className="icon-button" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Link className="mobile-brand" href="/"><span className="brand-mark"><Activity size={16} /></span>DevTrack</Link><button className="icon-button" aria-label="Search screens" onClick={() => setCommandOpen(true)}><Search size={18} /></button></header>
     <AnimatePresence>{mobileOpen && <motion.div className="mobile-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeMenus}><motion.aside ref={mobileNavRef} className="mobile-sidebar" initial={{ x: prefersReduced ? 0 : -250 }} animate={{ x: 0 }} exit={{ x: prefersReduced ? 0 : -250 }} transition={{ duration: prefersReduced ? 0 : 0.16 }} onClick={(event) => event.stopPropagation()} aria-label="Mobile navigation">{sidebar}</motion.aside></motion.div>}</AnimatePresence>
-    <div className="main-column"><div className="desktop-topbar"><div className="breadcrumb"><span>DevTrack</span><ChevronRight size={13} /><span>{routeProjectId ? currentProject.name : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : "Home"}</span></div><div className="topbar-actions"><span className="topbar-snapshot"><span className="snapshot-dot" /> Snapshot data</span><button className="search-trigger" onClick={() => setCommandOpen(true)} aria-label="Search screens and commands"><Search size={15} /><span>Search screens</span><kbd>⌘ K</kbd></button><Link href="/settings" className="icon-button" title="Settings" aria-label="Settings"><Settings size={17} /></Link></div></div>
+    <div className="main-column"><div className="desktop-topbar"><div className="breadcrumb"><span>DevTrack</span><ChevronRight size={13} /><span>{routeProjectId ? currentProject?.name ?? "Project" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : "Home"}</span></div><div className="topbar-actions"><span className="topbar-snapshot"><span className="snapshot-dot" /> {configured ? "Saved workspace" : "Snapshot data"}</span><button className="search-trigger" onClick={() => setCommandOpen(true)} aria-label="Search screens and commands"><Search size={15} /><span>Search screens</span><kbd>⌘ K</kbd></button><Link href="/settings" className="icon-button" title="Settings" aria-label="Settings"><Settings size={17} /></Link></div></div>
       <motion.main id="main-content" key={pathname} initial={prefersReduced ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.17 }} className="content" tabIndex={-1}>{children}</motion.main>
     </div>
-    <Modal open={commandOpen} title="Go to a screen" description="Search the DevTrack prototype. Press Escape to close." onClose={() => setCommandOpen(false)} className="command-modal">
+    <Modal open={commandOpen} title="Go to a screen" description="Search DevTrack screens. Press Escape to close." onClose={() => setCommandOpen(false)} className="command-modal">
       <div className="command-input-row"><Search size={18} /><input ref={searchRef} className="command-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search screens…" aria-label="Search screens" /><kbd>ESC</kbd></div>
       <div className="command-results">{commands.length ? commands.map((item) => <button key={item.href} onClick={() => { setCommandOpen(false); setQuery(""); router.push(item.href); }}><span>{item.label}</span><small>{item.group}</small></button>) : <p className="muted command-empty">No matching screens</p>}</div>
     </Modal>
