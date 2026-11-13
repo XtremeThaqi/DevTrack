@@ -42,6 +42,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
   const projectName = `DevTrack QA ${marker}`;
   const taskName = `Task ${marker}`;
   let projectId: string | undefined;
+  let taskId: string | undefined;
   expect((await page.request.get("/api/data/projects")).status()).toBe(401);
   await signIn(page, accountA);
   try {
@@ -104,6 +105,14 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await expect(
       page.getByRole("combobox", { name: `Move ${taskName}` }),
     ).toHaveValue("Verified");
+    const taskList = await page.request.get(
+      `/api/data/tasks?project_id=${projectId}`,
+    );
+    expect(taskList.status()).toBe(200);
+    taskId = (await taskList.json()).data.find(
+      (item: { title: string }) => item.title === taskName,
+    )?.id;
+    expect(taskId).toMatch(/^[0-9a-f-]{36}$/);
 
     await page
       .getByRole("navigation", { name: "Project sections" })
@@ -217,6 +226,33 @@ test("saved work survives sessions and is isolated between accounts", async ({
           await other.request.delete(`/api/data/projects?id=${projectId}`)
         ).status(),
       ).toBe(404);
+      expect(
+        (
+          await other.request.patch(`/api/data/tasks?id=${taskId}`, {
+            data: { title: "Forbidden" },
+          })
+        ).status(),
+      ).toBe(404);
+      expect(
+        (await other.request.delete(`/api/data/tasks?id=${taskId}`)).status(),
+      ).toBe(404);
+      expect(
+        (
+          await other.request.post("/api/data/tasks", {
+            data: { project_id: projectId, title: "Forbidden" },
+          })
+        ).status(),
+      ).toBe(404);
+      const ownProfile = await other.request.get("/api/data/profiles");
+      const bId = (await ownProfile.json()).data?.id;
+      expect(bId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(
+        (
+          await other.request.patch(`/api/data/projects?id=${projectId}`, {
+            data: { user_id: bId },
+          })
+        ).status(),
+      ).toBe(400);
     } finally {
       await second.close();
     }

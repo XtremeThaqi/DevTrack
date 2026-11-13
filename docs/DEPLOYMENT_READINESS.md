@@ -12,7 +12,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<value>
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Never put a Supabase secret or service-role key in this application. In Supabase Authentication → URL Configuration, set the local Site URL to `http://localhost:3000` and allow the exact callback `http://localhost:3000/auth/callback`. Keep email/password sign-up enabled; if email confirmation is enabled, use email addresses whose inboxes you can access for verification.
+Never put a Supabase secret or service-role key in this application. The hosted DevTrack Auth Site URL is verified as `http://localhost:3000`, with exact allowed redirects for `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/callback?next=/auth/update-password`. Email/password sign-up and email confirmation are enabled. Use email addresses whose inboxes you can access for registration and recovery verification. The local `supabase/config.toml` matches these Auth settings; review a full config diff before pushing any other local defaults to the hosted project.
 
 ## 2. Migrations, only after reviewing the target
 
@@ -39,6 +39,13 @@ For an isolated **local** database, install a Docker-compatible container runtim
 - Review desktop, tablet, and mobile views, keyboard focus, screen-reader names, reduced motion, contrast, form errors, and overflow in account-backed mode.
 
 The preview browser suite and mocked API tests cannot substitute for these live gates. Record the project ref, migration output, and test results outside Git without exposing credentials.
+### Verification checkpoint — 13 November 2026
+
+- Hosted Auth Site URL and both local callback URLs match the app. Email/password sign-up and email confirmation are enabled. The hosted minimum password length is 12, matching the app.
+- ESLint, strict TypeScript, 33 unit/API tests, and a configured production build pass. Live-mode browser checks: 2 passed (anonymous access and desktop/mobile login accessibility); 7 account or preview checks skipped.
+- `.env.e2e.local` is not yet available. Registration confirmation, sign-in/out with real accounts, recovery email completion, saved-data persistence, and direct two-user RLS checks remain unverified.
+- Supabase's security advisor reports leaked-password protection disabled. Supabase documents that feature as available on Pro and above; this organization is on Free. Performance advisor findings are informational: five project-owner foreign keys without covering indexes and seven unused indexes on the young database.
+- The private GitHub repository and Vercel project have not been created or deployed. Vercel project access for the current connector requires team authorization.
 
 ## 4. Private GitHub repository
 

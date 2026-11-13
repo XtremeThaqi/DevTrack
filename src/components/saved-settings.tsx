@@ -182,8 +182,9 @@ export function SavedSettings() {
             subtitle="Only added when you choose"
           >
             <p className="secondary text-[12px]">
-              Imports the supplied Day 2, Day 3, test and deadline facts. It
-              does not connect to GitHub.
+              Imports the supplied Day 2, Day 3, test and deadline facts after
+              the optional database helper is installed. It does not connect to
+              GitHub.
             </p>
             <button
               className="btn mt-4"
