@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateRecord } from "./data-schema";
+import { isResource, validateRecord } from "./data-schema";
 
 const projectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -18,6 +18,12 @@ describe("server mutation validation", () => {
   it("rejects owner fields and invalid repository links", () => {
     expect(validateRecord("projects", { name: "A", user_id: projectId }).success).toBe(false);
     expect(validateRecord("projects", { name: "A", repository_url: "http://example.com" }).success).toBe(false);
+  });
+
+  it("only exposes declared resources", () => {
+    expect(isResource("projects")).toBe(true);
+    expect(isResource("toString")).toBe(false);
+    expect(isResource("auth.users")).toBe(false);
   });
 
   it("accepts task movement as a partial update", () => {
