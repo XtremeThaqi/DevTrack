@@ -16,13 +16,15 @@ Never put a Supabase secret or service-role key in this application. In Supabase
 
 ## 2. Migrations, only after reviewing the target
 
-The three versioned migrations are in `supabase/migrations/`. The local CLI is a dev dependency. Do not run `db reset --remote`. It can erase a hosted database.
+The automatic migrations are `001_initial_schema`, `002_row_level_security`, and `004_restrict_trigger_functions`. All three are applied to the dedicated DevTrack project `rrhhiyqmexhqbxyzraie`. The historical `003_optional_sofra_seed` file is under `supabase/optional/`, outside the automatic migration path; it is not in the remote migration ledger. The local CLI is a dev dependency. Do not run `db reset --remote`. It can erase a hosted database.
 
 1. Confirm the new project's reference in the Supabase Dashboard.
 2. Authenticate the CLI with `npx supabase login` and link **only** the dedicated DevTrack project with `npx supabase link --project-ref <devtrack-ref>`.
-3. Preview with `npx supabase db push --dry-run --remote`. Confirm that the target is the DevTrack project and exactly the three DevTrack migrations are pending.
-4. Apply with `npx supabase db push --remote` only after the preview is correct. Never enter a database password or access token into source files, chat, or command history.
-5. Run the read-only `supabase/verification/schema_audit.sql` in that project's SQL Editor. All table, RLS, constraint, trigger, and index checks must pass.
+3. Preview with `npx supabase db push --dry-run --remote`. Confirm that the target is DevTrack and only intended schema/security migrations are pending. The current linked project is up to date.
+4. Apply with `npx supabase db push --remote --yes` only after the preview is correct and the specific hosted change is authorized. Never enter a database password or access token into source files, chat, or command history.
+5. Run all four read-only statements in `supabase/verification/schema_audit.sql` in the **DevTrack** SQL Editor. The CLI `db query` prints only the final result from a multi-statement file, so execute each statement separately if using the CLI. Its table, RLS, constraint, trigger, index, optional-import, and function-grant checks must pass.
+
+To enable the optional Sofra snapshot later, review `supabase/optional/202611130003_optional_sofra_seed.sql` and run that file explicitly in the **DevTrack** SQL Editor. This installs only the invoker function; a user must still choose **Add Sofra snapshot** in Settings to import records. The filename is retained for source history, but optional SQL is not an automatic migration and will not appear in the migration ledger.
 
 For an isolated **local** database, install a Docker-compatible container runtime, then run `npx supabase start` and `npx supabase test db`. The test file `supabase/tests/ownership_rls_test.sql` creates two users inside a rolled-back test transaction and checks isolation, foreign-key ownership, and task movement. Do not run those tests against Sofra or a shared production database.
 

@@ -1,5 +1,5 @@
 -- Read-only checks for a dedicated DevTrack Supabase project after migrations.
--- Every boolean in the first two result sets should be true. Do not run this
+-- Every boolean in all four result sets should be true. Do not run this
 -- against Sofra or any unrelated database.
 
 with expected(table_name, primary_key, check_count) as (
@@ -39,11 +39,12 @@ select e.table_name,
            and not tr.tgisinternal
        ) as timestamp_trigger_present,
        (
-         select count(distinct p.cmd) = 4
+         select count(*) = 4 and count(distinct p.cmd) = 4
+                and coalesce(bool_and(p.roles = array['authenticated']::name[]), false)
          from pg_policies p
          where p.schemaname = 'public' and p.tablename = e.table_name
            and p.cmd in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
-           and 'authenticated' = any(p.roles)
+
        ) as four_authenticated_policies
 from expected e
 left join pg_class c on c.oid = to_regclass('public.' || e.table_name)
@@ -75,4 +76,8 @@ with expected(index_name) as (
 select index_name, to_regclass('public.' || index_name) is not null as index_present
 from expected;
 
-select to_regprocedure('public.seed_sofra_workspace()') is not null as optional_seed_function_present;
+select to_regprocedure('public.seed_sofra_workspace()') is null as optional_seed_not_installed,
+       not has_function_privilege('anon', 'public.initialize_devtrack_user()', 'EXECUTE') as auth_trigger_anon_restricted,
+       not has_function_privilege('authenticated', 'public.initialize_devtrack_user()', 'EXECUTE') as auth_trigger_user_restricted,
+       not has_function_privilege('anon', 'public.set_updated_at()', 'EXECUTE') as timestamp_trigger_anon_restricted,
+       not has_function_privilege('authenticated', 'public.set_updated_at()', 'EXECUTE') as timestamp_trigger_user_restricted;
