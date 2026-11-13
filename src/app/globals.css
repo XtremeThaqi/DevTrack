@@ -14,7 +14,7 @@
   --color-hairline: #263132;
   --color-emerald: #54d5a0;
   --color-cyan: #65c5d1;
-  --color-muted: #72847e;
+  --color-muted: #91a39e;
 }
 
 :root {
@@ -29,7 +29,7 @@
   --line-strong: #344344;
   --text: #edf3f1;
   --secondary: #a9b8b3;
-  --muted: #72847e;
+  --muted: #91a39e;
   --emerald: #54d5a0;
   --emerald-deep: #123c30;
   --action: #88e5bc;
@@ -281,8 +281,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .page-action .btn { min-height: 40px; }
   .status-grid { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
+  .toolbar > .relative { flex: 1 1 100%; max-width: none; }
   .toolbar .input { max-width: none; flex-basis: 100%; }
-  .toolbar .select { flex: 1; min-width: 0; }
+  .toolbar .select { flex: 1 1 calc(50% - 4px); min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }

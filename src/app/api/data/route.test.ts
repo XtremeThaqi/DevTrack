@@ -25,6 +25,14 @@ describe("data API access boundary", () => {
     auth.configured = false;
     expect((await GET(request("GET"), context("projects"))).status).toBe(503);
   });
+  it("rejects cross-origin writes", async () => {
+    const crossSite = new NextRequest("http://localhost:3000/api/data/projects", {
+      method: "POST",
+      headers: { origin: "https://other.example", "content-type": "application/json" },
+      body: JSON.stringify({ name: "Forged" }),
+    });
+    expect((await POST(crossSite, context("projects"))).status).toBe(403);
+  });
   it("rejects unknown tables and forged ownership fields", async () => {
     auth.user = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
     expect((await GET(request("GET"), context("auth.users"))).status).toBe(404);

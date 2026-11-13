@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasTrustedMutationOrigin } from "@/lib/request-origin";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  if (!hasTrustedMutationOrigin(request)) return NextResponse.json({ error: "Cross-origin mutation denied." }, { status: 403 });
   if (!isSupabaseConfigured()) return NextResponse.json({ error: "Persistence is not configured." }, { status: 503 });
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();

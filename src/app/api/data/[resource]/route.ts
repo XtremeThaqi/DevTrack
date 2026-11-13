@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasTrustedMutationOrigin } from "@/lib/request-origin";
 import {
   isResource,
   projectResources,
@@ -93,6 +94,7 @@ export async function GET(request: NextRequest, context: Context) {
 }
 
 export async function POST(request: NextRequest, context: Context) {
+  if (!hasTrustedMutationOrigin(request)) return fail("Cross-origin mutation denied.", 403);
   const auth = await session(context);
   if (auth.error) return auth.error;
   const { resource, supabase, userId } = auth;
@@ -123,6 +125,7 @@ export async function POST(request: NextRequest, context: Context) {
 }
 
 export async function PATCH(request: NextRequest, context: Context) {
+  if (!hasTrustedMutationOrigin(request)) return fail("Cross-origin mutation denied.", 403);
   const auth = await session(context);
   if (auth.error) return auth.error;
   const { resource, supabase, userId } = auth;
@@ -159,6 +162,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 }
 
 export async function DELETE(request: NextRequest, context: Context) {
+  if (!hasTrustedMutationOrigin(request)) return fail("Cross-origin mutation denied.", 403);
   const auth = await session(context);
   if (auth.error) return auth.error;
   const { resource, supabase, userId } = auth;
