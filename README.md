@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:3000>. Copy `.env.example` to `.env.local` to use account-backed mode. Set:
+Open <http://localhost:3000>. The ignored `.env.local` exists with blank Supabase values, so the app remains in preview mode. To enable account-backed mode, set:
 
 ```text
 NEXT_PUBLIC_SUPABASE_URL
@@ -26,7 +26,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 Use a **publishable** Supabase key. Never add a service-role or secret key to a `NEXT_PUBLIC_` variable. Add `http://localhost:3000/auth/callback` and the corresponding production callback URL to the Supabase Auth redirect allowlist. Configure the site's URL and email confirmation settings in the dedicated Supabase project. Keep `.env.local` out of Git.
 
-Apply the ordered files in `supabase/migrations/` using the Supabase CLI or an approved migration workflow. The migration SQL has not been executed in this checkout because no Supabase project, local database, Docker, or CLI was available. Run `supabase test db` against an isolated local Supabase stack to execute `supabase/tests/ownership_rls_test.sql`; these database tests have been authored but have **not** run here.
+The project-scoped Supabase CLI and `supabase/config.toml` are installed. The ordered files in `supabase/migrations/` have **not** been applied: no dedicated project credentials or local Docker-compatible runtime are available yet. Follow the target checks in [`docs/DEPLOYMENT_READINESS.md`](docs/DEPLOYMENT_READINESS.md) before applying them. Run `npx supabase test db` against an isolated local Supabase stack to execute `supabase/tests/ownership_rls_test.sql`; these database tests have been authored but have **not** run here.
 
 ## Routes and saved features
 
@@ -53,9 +53,10 @@ npm run lint
 npm run typecheck
 npm test
 $env:NODE_OPTIONS='--max-old-space-size=4096'; npm run build
+npm run test:e2e
 ```
 
-The Node memory option avoids a Windows webpack heap failure seen during this checkout's build. TypeScript, lint, local unit/API boundary tests and the unconfigured production build pass. Live registration, email recovery, database migrations, RLS and cross-user integration still require a configured Supabase project and two test accounts. Run those before declaring production readiness.
+The Node memory option avoids a Windows webpack heap failure seen during this checkout's build. TypeScript, lint, local unit/API boundary tests, the unconfigured production build, and desktop/tablet/mobile preview browser and automated accessibility checks pass. The account-backed Playwright test in `e2e/live.spec.ts` is deliberately skipped until a dedicated Supabase project and two disposable, confirmed users are configured in ignored `.env.e2e.local` (template: `.env.e2e.example`). Build with valid Supabase values before setting `E2E_MODE=live` and running that suite. Live registration, email recovery, migrations, RLS, and cross-user integration remain unverified; run them before declaring production readiness.
 
 ## Data provenance
 

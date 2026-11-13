@@ -1,0 +1,64 @@
+# DevTrack deployment readiness
+
+DevTrack is **not cleared for deployment** until the live gates below pass. Keep it separate from the Sofra repository and database. No GitHub synchronization is part of this release.
+
+## 1. Dedicated Supabase project
+
+Create a new DevTrack project in the Supabase Dashboard. From its Connect dialog, copy only the Project URL and **publishable** key into the ignored `.env.local` file:
+
+```ini
+NEXT_PUBLIC_SUPABASE_URL=https://<devtrack-project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<value>
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+Never put a Supabase secret or service-role key in this application. In Supabase Authentication → URL Configuration, set the local Site URL to `http://localhost:3000` and allow the exact callback `http://localhost:3000/auth/callback`. Keep email/password sign-up enabled; if email confirmation is enabled, use email addresses whose inboxes you can access for verification.
+
+## 2. Migrations, only after reviewing the target
+
+The three versioned migrations are in `supabase/migrations/`. The local CLI is a dev dependency. Do not run `db reset --remote`. It can erase a hosted database.
+
+1. Confirm the new project's reference in the Supabase Dashboard.
+2. Authenticate the CLI with `npx supabase login` and link **only** the dedicated DevTrack project with `npx supabase link --project-ref <devtrack-ref>`.
+3. Preview with `npx supabase db push --dry-run --remote`. Confirm that the target is the DevTrack project and exactly the three DevTrack migrations are pending.
+4. Apply with `npx supabase db push --remote` only after the preview is correct. Never enter a database password or access token into source files, chat, or command history.
+5. Run the read-only `supabase/verification/schema_audit.sql` in that project's SQL Editor. All table, RLS, constraint, trigger, and index checks must pass.
+
+For an isolated **local** database, install a Docker-compatible container runtime, then run `npx supabase start` and `npx supabase test db`. The test file `supabase/tests/ownership_rls_test.sql` creates two users inside a rolled-back test transaction and checks isolation, foreign-key ownership, and task movement. Do not run those tests against Sofra or a shared production database.
+
+## 3. Live application gates
+
+- Register and confirm two disposable DevTrack accounts with separate inboxes.
+- Verify sign-in, sign-out, session renewal, protected route redirects, reset email delivery and password update.
+- Test each saved resource: project create/edit/pin/archive/restore; task create/edit/delete/move; milestone completion; development notes; documents; reports and Markdown export; preferences; dashboard counts.
+- Verify persistence after reload and a fresh authenticated browser session.
+- Confirm the second account gets 404/denied responses for the first account's project, task updates, and deletion.
+- Run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` with `E2E_MODE=live` and two disposable accounts in ignored `.env.e2e.local` (template: `.env.e2e.example`). Build with the Supabase values present before running the live browser suite.
+- Review desktop, tablet, and mobile views, keyboard focus, screen-reader names, reduced motion, contrast, form errors, and overflow in account-backed mode.
+
+The preview browser suite and mocked API tests cannot substitute for these live gates. Record the project ref, migration output, and test results outside Git without exposing credentials.
+
+## 4. Private GitHub repository
+
+The local Git history already exists. If automatic creation remains unavailable, create `DevTrack` under `XtremeThaqi` at GitHub → New repository, select **Private**, and leave the README, `.gitignore`, and license initialization options unchecked. Then, from this directory:
+
+```powershell
+git remote add origin https://github.com/XtremeThaqi/DevTrack.git
+git push -u origin main
+```
+
+Before pushing, run `git status --short`, `git check-ignore .env.local .env.e2e.local`, and `git ls-files .env.local .env.e2e.local` (the last command should print nothing). Do not rewrite the existing commits.
+
+## 5. Vercel configuration, after all gates pass
+
+Import the **private DevTrack** GitHub repository as a new Vercel project. Use the Next.js framework preset and the repository root. Set these project environment variables for Production; use distinct values and a dedicated test database for Preview if previews are enabled:
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=<dedicated-project-url>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<dedicated-publishable-key>
+NEXT_PUBLIC_APP_URL=https://<final-devtrack-domain>
+```
+
+Set the Supabase Authentication Site URL to the final HTTPS DevTrack origin and add `https://<final-devtrack-domain>/auth/callback` as an exact allowed redirect. If preview deployments are used, allow only the necessary preview callback origins and set their `NEXT_PUBLIC_APP_URL` to match. Build again after changing any environment value. Do not add a service-role key to Vercel.
+
+Do **not** create a production deployment until the authentication, persistence, and RLS gates above have recorded passing results. Deployment itself remains a separate authorized step.
