@@ -57,7 +57,13 @@ test("login stays usable and accessible on desktop and mobile", async ({
       `Accessibility violations at ${width}px`,
     ).toEqual([]);
 
-    await page.getByRole("tab", { name: "Register" }).click();
+    await page.getByRole("tab", { name: "Sign in" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name: "Register" })).toBeFocused();
+    await expect(page.getByRole("tab", { name: "Register" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(
       page.getByRole("heading", { name: "Create account" }),
     ).toBeVisible();
