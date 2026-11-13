@@ -1,46 +1,62 @@
 # DevTrack
 
-DevTrack is a separate developer project-management frontend. Phase 1 implements the Superdesign prototype in Next.js, TypeScript, Tailwind CSS, Framer Motion, and Recharts. It does not connect authentication, Supabase, GitHub synchronization, or a server-side data store.
-Geist Sans and JetBrains Mono are bundled locally for consistent typography.
+DevTrack is a separate developer project-management application. It keeps the Phase 1 Superdesign interface and adds an account-backed mode for saved projects, tasks, milestones, development notes, documents, reports, and preferences. It does not modify or connect to the Sofra application.
 
-## Run locally
+## Modes
+
+- **Unconfigured preview:** Run without Supabase values to inspect the original ten screens. The Sofra facts are a supplied snapshot, example projects are labeled, and interactions reset on reload. The login screen is a preview, not authentication.
+- **Account-backed mode:** Set the three values in `.env.local`, apply migrations to a dedicated Supabase project, then rebuild/restart. The app uses Supabase Auth, server-side session checks and mutations, and owner-only database policies. Each user starts with an empty project directory. The Sofra snapshot can be added explicitly from Settings.
+
+No GitHub synchronization, deployment, or live CI connection is implemented.
+
+## Local setup
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. No environment variables or credentials are needed.
-The project-level `.npmrc` keeps installation consistent with the lockfile on npm 10.
+Open <http://localhost:3000>. Copy `.env.example` to `.env.local` to use account-backed mode. Set:
 
-## Checks
+```text
+NEXT_PUBLIC_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+Use a **publishable** Supabase key. Never add a service-role or secret key to a `NEXT_PUBLIC_` variable. Add `http://localhost:3000/auth/callback` and the corresponding production callback URL to the Supabase Auth redirect allowlist. Configure the site's URL and email confirmation settings in the dedicated Supabase project. Keep `.env.local` out of Git.
+
+Apply the ordered files in `supabase/migrations/` using the Supabase CLI or an approved migration workflow. The migration SQL has not been executed in this checkout because no Supabase project, local database, Docker, or CLI was available. Run `supabase test db` against an isolated local Supabase stack to execute `supabase/tests/ownership_rls_test.sql`; these database tests have been authored but have **not** run here.
+
+## Routes and saved features
+
+| Route | Account-backed behavior |
+| --- | --- |
+| `/` | Saved project and task totals, current task distribution, upcoming deadlines |
+| `/projects` | Create, edit, pin, archive, restore, search, filter, sort |
+| `/projects/[id]` | Current task metrics, milestone progress, deadline, activity count |
+| `/projects/[id]/days` | Create and edit development notes with distinct evidence states |
+| `/projects/[id]/board` | Create, edit, delete, search, drag and move tasks by keyboard-accessible selector |
+| `/projects/[id]/architecture` | Create and edit project documents |
+| `/projects/[id]/tests` | Supplied Sofra verification note when seeded; no live CI data |
+| `/projects/[id]/reports` | Save, edit, delete and export Markdown reports; review notes |
+| `/settings` | Save profile and preferences; explicitly add the Sofra snapshot |
+| `/login` | Supabase email/password registration, sign-in and reset request |
+| `/auth/update-password` | Update password after an authenticated recovery link |
+
+The REST handlers under `src/app/api/data/[resource]/route.ts` validate inputs, establish the current user server-side, check project ownership, and filter every query by owner. RLS in PostgreSQL provides the final ownership boundary. No service-role key is used. The optional Sofra seed uses an invoker function with ordinary RLS and is safe to call repeatedly.
+
+## Verification
 
 ```powershell
 npm run lint
 npm run typecheck
 npm test
-npm run build
+$env:NODE_OPTIONS='--max-old-space-size=4096'; npm run build
 ```
 
-## Screens
+The Node memory option avoids a Windows webpack heap failure seen during this checkout's build. TypeScript, lint, local unit/API boundary tests and the unconfigured production build pass. Live registration, email recovery, database migrations, RLS and cross-user integration still require a configured Supabase project and two test accounts. Run those before declaring production readiness.
 
-| Route | Interface |
-| --- | --- |
-| `/` | Global Home |
-| `/projects` | Project directory, filters, session-only project controls |
-| `/projects/sofra` | Sofra overview |
-| `/projects/sofra/days` | Development Days |
-| `/projects/sofra/board` | Task Board |
-| `/projects/sofra/architecture` | API & Architecture |
-| `/projects/sofra/tests` | Tests & CI |
-| `/projects/sofra/reports` | Mentor Reports |
-| `/settings` | Appearance and disconnected integration states |
-| `/login` | Sign-in preview; no credentials are sent or stored |
+## Data provenance
 
-Example projects use the same six project routes and show explicit empty states. New directory projects, edits, board moves, and settings remain in React memory and reset on reload. The report screen downloads a local Markdown snapshot.
-
-## Data boundaries
-
-The factual mock layer is in `src/lib/mock-data.ts`. It preserves the supplied Sofra facts and labels BLINI Restaurant and Personal Portfolio as examples. Unknown historical metrics, task totals, file inventories, endpoint lists, CI run times, and review outcomes are shown as unavailable. The deadline is represented as `2026-12-06T22:59:00Z`, equivalent to 23:59 in Europe/Pristina on 6 December 2026.
-
-The product is deliberately not presented as live or persistent. Phase 2 can introduce a database model, secure authentication, project persistence, and read-only GitHub synchronization after the frontend contract is stable.
+The optional Sofra import stores only supplied facts: Day 2 merged on 11 November 2026; Day 3 authentication and authorization implemented with PR #3 open and unmerged at the last report; commit `d55c1fe` contains test-safety fixes; SQLite and isolated MariaDB each had 37 passing tests and 203 assertions; the final reported GitHub Actions run had three passing jobs; the deadline is 6 December 2026, 23:59 Europe/Pristina. Review state, historical task counts, CI timestamps, and GitHub activity are not inferred. Other projects are examples only in the unconfigured preview and are never imported into accounts.
