@@ -156,7 +156,7 @@ export function SavedSettings() {
                   }
                 />
               </label>
-              <label className="field form-wide flex items-center gap-3">
+              <label className="form-wide secondary flex items-center gap-3 text-[11px]">
                 <input
                   type="checkbox"
                   disabled={loading}
