@@ -45,6 +45,11 @@ test("saved work survives sessions and is isolated between accounts", async ({
   let taskId: string | undefined;
   expect((await page.request.get("/api/data/projects")).status()).toBe(401);
   await signIn(page, accountA);
+  // Remember the display name so the run can put it back afterwards.
+  const originalDisplayName: string =
+    (await (await page.request.get("/api/data/profiles")).json()).data
+      ?.display_name ?? "";
+  let displayNameChanged = false;
   try {
     await page.goto("/projects");
     await page.getByRole("button", { name: "New project" }).click();
@@ -175,6 +180,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await page
       .getByRole("textbox", { name: "Display name" })
       .fill(`QA ${marker}`);
+    displayNameChanged = true;
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect(page.getByRole("status")).toContainText("saved");
     await page.reload();
@@ -208,7 +214,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     ).toHaveValue("Verified");
 
     const second = await browser.newContext({
-      baseURL: "http://127.0.0.1:3100",
+      baseURL: "http://localhost:3100",
     });
     try {
       const other = await second.newPage();
@@ -266,5 +272,9 @@ test("saved work survives sessions and is isolated between accounts", async ({
   } finally {
     if (projectId)
       await page.request.delete(`/api/data/projects?id=${projectId}`);
+    if (displayNameChanged)
+      await page.request.patch("/api/data/profiles", {
+        data: { display_name: originalDisplayName },
+      });
   }
 });
