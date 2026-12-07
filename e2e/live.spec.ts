@@ -98,9 +98,16 @@ test("saved work survives sessions and is isolated between accounts", async ({
     const taskDialog = page.getByRole("dialog", { name: "New task" });
     await taskDialog.getByRole("textbox", { name: "Title" }).fill(taskName);
     await taskDialog.getByRole("button", { name: "Save" }).click();
+    // Wait for the move to be saved; reloading first would abort the PATCH.
+    const moved = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/data/tasks") &&
+        response.request().method() === "PATCH",
+    );
     await page
       .getByRole("combobox", { name: `Move ${taskName}` })
       .selectOption("Verified");
+    expect((await moved).status()).toBe(200);
     await page.reload();
     await expect(
       page.getByRole("combobox", { name: `Move ${taskName}` }),
@@ -179,7 +186,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await page.context().storageState({ path: state });
     const resumed = await browser.newContext({
       storageState: state,
-      baseURL: "http://127.0.0.1:3100",
+      baseURL: "http://localhost:3100",
     });
     try {
       const resumedPage = await resumed.newPage();

@@ -3,15 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Github, Save, Settings2 } from "lucide-react";
 import { dataRequest } from "@/lib/data-client";
+import { toPreferencesUpdate, type Preferences } from "@/lib/preferences";
 import { useDemo } from "@/state/demo-context";
 import { EvidenceTag, PageHeading, Panel } from "./ui";
 
 type Profile = { display_name: string };
-type Preferences = {
-  density: "compact" | "comfortable";
-  reduce_motion: boolean;
-  time_zone: string;
-};
 const defaults: Preferences = {
   density: "compact",
   reduce_motion: false,
@@ -66,7 +62,11 @@ export function SavedSettings() {
     try {
       await Promise.all([
         dataRequest("profiles", "PATCH", { display_name: name }),
-        dataRequest("user_preferences", "PATCH", preferences),
+        dataRequest(
+          "user_preferences",
+          "PATCH",
+          toPreferencesUpdate(preferences),
+        ),
       ]);
       setMessage("Settings saved to your account.");
     } catch (cause) {
@@ -119,6 +119,7 @@ export function SavedSettings() {
                 <input
                   className="input"
                   maxLength={80}
+                  disabled={loading}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
@@ -127,6 +128,7 @@ export function SavedSettings() {
                 Information density{" "}
                 <select
                   className="select"
+                  disabled={loading}
                   value={preferences.density}
                   onChange={(event) =>
                     setPreferences({
@@ -144,6 +146,7 @@ export function SavedSettings() {
                 <input
                   className="input"
                   maxLength={64}
+                  disabled={loading}
                   value={preferences.time_zone}
                   onChange={(event) =>
                     setPreferences({
@@ -156,6 +159,7 @@ export function SavedSettings() {
               <label className="field form-wide flex items-center gap-3">
                 <input
                   type="checkbox"
+                  disabled={loading}
                   checked={preferences.reduce_motion}
                   onChange={(event) =>
                     setPreferences({
