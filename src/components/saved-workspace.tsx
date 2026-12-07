@@ -20,6 +20,7 @@ import {
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { dataRequest, listAll } from "@/lib/data-client";
 import { projectHref } from "@/lib/utils";
+import { GitHubActivity } from "./github-activity";
 import {
   EmptyState,
   EvidenceTag,
@@ -509,6 +510,7 @@ export function SavedWorkspace({
                   </p>
                 </Panel>
               </div>
+              <GitHubActivity projectId={project.id} />
             </>
           )}
           {section === "board" && (

@@ -7,7 +7,7 @@ DevTrack is a separate developer project-management application. It keeps the Ph
 - **Unconfigured preview:** Run without Supabase values to inspect the original ten screens. The Sofra facts are a supplied snapshot, example projects are labeled, and interactions reset on reload. The login screen is a preview, not authentication.
 - **Account-backed mode:** Set the three values in `.env.local`, apply migrations to a dedicated Supabase project, then rebuild/restart. The app uses Supabase Auth, server-side session checks and mutations, and owner-only database policies. Each user starts with an empty project directory. The Sofra snapshot can be added explicitly from Settings.
 
-No GitHub synchronization, deployment, or live CI connection is implemented.
+Project Overview can show read-only GitHub activity (recent commits, pull requests with review state, and Actions runs) for a project whose repository URL is on github.com. The server reads it with `GITHUB_TOKEN`, a server-side variable that must never be given a `NEXT_PUBLIC_` prefix; without it the panel says GitHub access is not configured. Nothing is written to GitHub or stored in the database.
 
 ## Local setup
 
