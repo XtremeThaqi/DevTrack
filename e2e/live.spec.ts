@@ -186,7 +186,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await page.context().storageState({ path: state });
     const resumed = await browser.newContext({
       storageState: state,
-      baseURL: "http://127.0.0.1:3100",
+      baseURL: "http://localhost:3100",
     });
     try {
       const resumedPage = await resumed.newPage();
