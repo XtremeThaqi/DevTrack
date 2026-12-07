@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { verificationKeyPattern } from "./verification";
 
 const id = z.uuid();
 const title = z.string().trim().min(1).max(160);
@@ -72,6 +73,8 @@ export const resourceSchemas = {
       title,
       kind: z.enum(["note", "architecture", "api", "review"]).default("note"),
       body_markdown: z.string().max(100000).default(""),
+      // Only the Tests & CI verification tag may be set by clients.
+      source_key: z.string().regex(verificationKeyPattern).optional(),
     })
     .strict(),
   saved_reports: z
