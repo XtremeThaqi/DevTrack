@@ -3,15 +3,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Github, Save, Settings2 } from "lucide-react";
 import { dataRequest } from "@/lib/data-client";
+import { toPreferencesUpdate, type Preferences } from "@/lib/preferences";
 import { useDemo } from "@/state/demo-context";
 import { EvidenceTag, PageHeading, Panel } from "./ui";
 
 type Profile = { display_name: string };
-type Preferences = {
-  density: "compact" | "comfortable";
-  reduce_motion: boolean;
-  time_zone: string;
-};
 const defaults: Preferences = {
   density: "compact",
   reduce_motion: false,
@@ -66,7 +62,11 @@ export function SavedSettings() {
     try {
       await Promise.all([
         dataRequest("profiles", "PATCH", { display_name: name }),
-        dataRequest("user_preferences", "PATCH", preferences),
+        dataRequest(
+          "user_preferences",
+          "PATCH",
+          toPreferencesUpdate(preferences),
+        ),
       ]);
       setMessage("Settings saved to your account.");
     } catch (cause) {
