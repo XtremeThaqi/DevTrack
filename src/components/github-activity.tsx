@@ -81,8 +81,12 @@ export function RunList({ runs }: { runs: RunSummary[] }) {
   );
 }
 
-export function GitHubActivity({ projectId }: { projectId: string }) {
-  const { result, error, loading, load } = useGitHubActivity(projectId);
+export type GitHubActivityState = ReturnType<typeof useGitHubActivity>;
+
+// Renders state from useGitHubActivity, so a parent that also needs the data
+// (the Overview timeline) shares one request instead of making a second.
+export function GitHubActivity({ github }: { github: GitHubActivityState }) {
+  const { result, error, loading, load } = github;
 
   const activity = result?.state === "ok" ? result.activity : null;
   const refresh = (
