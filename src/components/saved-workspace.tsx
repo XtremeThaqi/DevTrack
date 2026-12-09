@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -19,7 +20,10 @@ import {
 } from "recharts";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { dataRequest, listAll } from "@/lib/data-client";
+import { runExclusive } from "@/lib/run-exclusive";
 import { projectHref } from "@/lib/utils";
+import { isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
+import { CiRuns } from "./ci-runs";
 import { GitHubActivity } from "./github-activity";
 import {
   EmptyState,
@@ -75,6 +79,7 @@ type Collection = keyof Data;
 type Editor = {
   resource: Collection;
   id?: string;
+  verification?: boolean;
 } | null;
 const empty: Data = {
   tasks: [],
@@ -118,6 +123,14 @@ export function SavedWorkspace({
     evidence: "",
   });
   const [query, setQuery] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const savingLock = useRef(false);
+  // Stable on purpose: Modal re-runs its focus effect when onClose changes, and
+  // a new function on every keystroke moved focus back to the first field.
+  const closeEditor = useCallback(() => {
+    if (!savingLock.current) setEditor(null);
+  }, []);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -173,6 +186,7 @@ export function SavedWorkspace({
   const openEditor = (
     resource: Collection,
     record?: Task | Milestone | Log | Document | Report,
+    verification = false,
   ) => {
     setForm({
       title: record?.title ?? "",
@@ -200,7 +214,8 @@ export function SavedWorkspace({
           ? ((record as Log).evidence_state ?? "")
           : "",
     });
-    setEditor({ resource, id: record?.id });
+    setFormError("");
+    setEditor({ resource, id: record?.id, verification });
   };
   const payload = () => {
     if (!editor) return null;
@@ -224,6 +239,13 @@ export function SavedWorkspace({
         occurred_on: form.date || null,
         evidence_state: form.evidence || null,
       };
+    if (editor.resource === "project_documents" && editor.verification)
+      return {
+        ...common,
+        body_markdown: form.body,
+        kind: "note",
+        ...(editor.id ? {} : { source_key: newVerificationKey() }),
+      };
     if (editor.resource === "project_documents")
       return { ...common, body_markdown: form.body, kind: form.kind };
     return {
@@ -235,19 +257,32 @@ export function SavedWorkspace({
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editor) return;
-    try {
-      await dataRequest(
-        editor.resource,
-        editor.id ? "PATCH" : "POST",
-        payload(),
-        editor.id ? { id: editor.id } : undefined,
-      );
-      setEditor(null);
-      setMessage(`${labels[editor.resource]} saved.`);
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save.");
-    }
+    const current = editor;
+    await runExclusive(savingLock, async () => {
+      setSaving(true);
+      setFormError("");
+      try {
+        await dataRequest(
+          current.resource,
+          current.id ? "PATCH" : "POST",
+          payload(),
+          current.id ? { id: current.id } : undefined,
+        );
+        // Success: clear the form and close it. On failure the text stays.
+        setForm((value) => ({ ...value, title: "", body: "" }));
+        setEditor(null);
+        setMessage(
+          current.verification
+            ? "Verification note saved."
+            : `${labels[current.resource]} saved.`,
+        );
+        await load();
+      } catch (cause) {
+        setFormError(cause instanceof Error ? cause.message : "Could not save.");
+      } finally {
+        setSaving(false);
+      }
+    });
   };
   const remove = async (resource: Collection, id: string) => {
     if (!window.confirm(`Delete this ${labels[resource]}?`)) return;
@@ -340,12 +375,12 @@ export function SavedWorkspace({
           </Link>
         ))}
       </div>
-      {loading && (
+      {loading && section !== "tests" && (
         <p role="status" className="muted my-5">
           Loading saved records…
         </p>
       )}
-      {error && (
+      {error && section !== "tests" && (
         <p role="alert" className="blocked my-4">
           {error}{" "}
           <button className="btn" onClick={() => void load()}>
@@ -689,7 +724,7 @@ export function SavedWorkspace({
             >
               {data.project_documents.length ? (
                 data.project_documents
-                  .filter((item) => item.kind !== "review")
+                  .filter((item) => item.kind !== "review" && !isVerificationNote(item))
                   .map((item) => (
                     <article className="detail-row" key={item.id}>
                       <div>
@@ -724,51 +759,6 @@ export function SavedWorkspace({
                 />
               )}
             </Panel>
-          )}
-          {section === "tests" && (
-            <>
-              <Panel
-                title="Verification evidence"
-                subtitle="Saved notes only; no live CI connection"
-              >
-                {data.project_documents.filter(
-                  (item) =>
-                    item.source_key === "sofra-verification" ||
-                    item.kind === "review",
-                ).length ? (
-                  data.project_documents
-                    .filter(
-                      (item) =>
-                        item.source_key === "sofra-verification" ||
-                        item.kind === "review",
-                    )
-                    .map((item) => (
-                      <article className="detail-row" key={item.id}>
-                        <div>
-                          <h3>{item.title}</h3>
-                          <p className="secondary whitespace-pre-wrap text-[12px]">
-                            {item.body_markdown}
-                          </p>
-                        </div>
-                        <button
-                          className="btn"
-                          onClick={() => openEditor("project_documents", item)}
-                        >
-                          Edit
-                        </button>
-                      </article>
-                    ))
-                ) : (
-                  <EmptyState
-                    title="No verification evidence"
-                    description="No CI result has been imported for this project."
-                  />
-                )}
-              </Panel>
-              <p className="muted mt-4 text-[11px]">
-                GitHub Actions and test command history are not synchronized.
-              </p>
-            </>
           )}
           {section === "reports" && (
             <div className="dashboard-grid">
@@ -828,10 +818,9 @@ export function SavedWorkspace({
                   </button>
                 }
               >
-                {data.project_documents.filter((item) => item.kind === "review")
-                  .length ? (
+                {data.project_documents.filter(isReviewNote).length ? (
                   data.project_documents
-                    .filter((item) => item.kind === "review")
+                    .filter(isReviewNote)
                     .map((item) => (
                       <div key={item.id} className="detail-row">
                         <span>{item.title}</span>
@@ -855,11 +844,77 @@ export function SavedWorkspace({
           )}
         </>
       )}
+      {section === "tests" && (
+        <div className="dashboard-grid">
+          <CiRuns projectId={project.id} />
+          <Panel
+            title="Verification notes"
+            subtitle="Saved by hand. Review notes stay in Mentor Reports."
+            action={
+              <button
+                className="btn"
+                type="button"
+                disabled={loading || saving}
+                onClick={() => openEditor("project_documents", undefined, true)}
+              >
+                <Plus size={13} /> {saving ? "Saving…" : "Add verification note"}
+              </button>
+            }
+          >
+            {loading ? (
+              <p role="status" className="muted text-[11px]">
+                Loading verification notes…
+              </p>
+            ) : error ? (
+              <p role="alert" className="blocked text-[11px]">
+                {error}{" "}
+                <button className="btn" onClick={() => void load()}>
+                  Retry
+                </button>
+              </p>
+            ) : data.project_documents.filter(isVerificationNote).length ? (
+              data.project_documents.filter(isVerificationNote).map((item) => (
+                <article className="detail-row" key={item.id}>
+                  <div>
+                    <h3>{item.title}</h3>
+                    <small className="muted">
+                      {new Date(item.created_at).toLocaleDateString()}
+                    </small>
+                    <p className="secondary whitespace-pre-wrap text-[12px]">
+                      {item.body_markdown}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      className="btn"
+                      onClick={() => openEditor("project_documents", item, true)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={() => void remove("project_documents", item.id)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <EmptyState
+                compact
+                title="No verification notes"
+                description="Add a note when you check a test run, command output or manual test by hand."
+              />
+            )}
+          </Panel>
+        </div>
+      )}
       <Modal
         open={editor !== null}
-        title={`${editor?.id ? "Edit" : "New"} ${editor ? labels[editor.resource] : "record"}`}
+        title={`${editor?.id ? "Edit" : "New"} ${editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}`}
         description="This record is saved to your account."
-        onClose={() => setEditor(null)}
+        onClose={closeEditor}
       >
         <form
           className="modal-content form-grid"
@@ -944,7 +999,7 @@ export function SavedWorkspace({
               />
             </label>
           )}
-          {editor?.resource === "project_documents" && (
+          {editor?.resource === "project_documents" && !editor.verification && (
             <label className="field">
               Document type{" "}
               <select
@@ -983,14 +1038,30 @@ export function SavedWorkspace({
             <button
               type="button"
               className="btn"
-              onClick={() => setEditor(null)}
+              onClick={closeEditor}
+              disabled={saving}
             >
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
-              <Check size={14} /> Save
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              <Check size={14} />{" "}
+              {saving
+                ? "Saving…"
+                : editor?.verification && !editor.id
+                  ? "Add note"
+                  : "Save"}
             </button>
           </div>
+          {saving && (
+            <p role="status" className="muted form-wide text-[11px]">
+              Saving {editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}…
+            </p>
+          )}
+          {formError && !saving && (
+            <p role="alert" className="blocked form-wide text-[11px]">
+              {formError}
+            </p>
+          )}
         </form>
       </Modal>
     </>

@@ -15,17 +15,19 @@ const reviewLabel: Record<ReviewState, string> = {
   none: "No reviews",
 };
 
-function runLabel(run: RunSummary): { text: string; tone: Tone } {
+export function runLabel(run: RunSummary): { text: string; tone: Tone } {
   if (run.status !== "completed") return { text: run.status.replace(/_/g, " ").toUpperCase(), tone: "cyan" };
   if (run.conclusion === "success") return { text: "SUCCESS", tone: "success" };
   if (run.conclusion === "failure" || run.conclusion === "timed_out") return { text: run.conclusion.replace(/_/g, " ").toUpperCase(), tone: "warning" };
   return { text: (run.conclusion ?? "unknown").replace(/_/g, " ").toUpperCase(), tone: "neutral" };
 }
 
-const when = (value: string | null) =>
+export const when = (value: string | null) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Undated";
 
-export function GitHubActivity({ projectId }: { projectId: string }) {
+// Shared by the Overview panel and Tests & CI: one request to the server
+// route, which holds the token and checks project ownership.
+export function useGitHubActivity(projectId: string) {
   const [result, setResult] = useState<GitHubResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -49,6 +51,32 @@ export function GitHubActivity({ projectId }: { projectId: string }) {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  return { result, error, loading, load };
+}
+
+export function RunList({ runs }: { runs: RunSummary[] }) {
+  return (
+    <ol className="rule-list">
+      {runs.map((run) => {
+        const label = runLabel(run);
+        return (
+          <li key={run.id}>
+            <PlayCircle size={14} className="muted mt-0.5 flex-none" aria-hidden="true" />
+            <div className="min-w-0">
+              <strong><ExternalLink href={run.url}>{run.name} #{run.runNumber}</ExternalLink></strong>
+              <p>{run.branch ?? "No branch"} · {run.event} · {when(run.createdAt)}</p>
+            </div>
+            <span className="ml-auto flex-none"><EvidenceTag tone={label.tone}>{label.text}</EvidenceTag></span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function GitHubActivity({ projectId }: { projectId: string }) {
+  const { result, error, loading, load } = useGitHubActivity(projectId);
 
   const activity = result?.state === "ok" ? result.activity : null;
   const refresh = (
@@ -146,21 +174,7 @@ export function GitHubActivity({ projectId }: { projectId: string }) {
           </div>
           <Panel title="Workflow runs" subtitle="GitHub Actions">
             {activity.runs.length ? (
-              <ol className="rule-list">
-                {activity.runs.map((run) => {
-                  const label = runLabel(run);
-                  return (
-                    <li key={run.id}>
-                      <PlayCircle size={14} className="muted mt-0.5 flex-none" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <strong><ExternalLink href={run.url}>{run.name} #{run.runNumber}</ExternalLink></strong>
-                        <p>{run.branch ?? "No branch"} · {run.event} · {when(run.createdAt)}</p>
-                      </div>
-                      <span className="ml-auto flex-none"><EvidenceTag tone={label.tone}>{label.text}</EvidenceTag></span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <RunList runs={activity.runs} />
             ) : (
               <EmptyState compact title="No workflow runs" description="GitHub returned no Actions runs for this repository." />
             )}

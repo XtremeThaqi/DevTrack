@@ -76,4 +76,16 @@ describe("fetchRepositoryActivity", () => {
     await expect(attempt(json({}, { status: 403, headers: { "x-ratelimit-remaining": "0" } }))).rejects.toMatchObject({ kind: "rate_limited" });
     await expect(attempt(json({}, { status: 500 }))).rejects.toBeInstanceOf(GitHubError);
   });
+
+  it("maps Actions runs field by field, including runs still in progress", async () => {
+    const runs = json({ workflow_runs: [
+      { id: 21, name: null, run_number: 8, status: "in_progress", conclusion: null, head_branch: null, event: "pull_request", created_at: "2026-12-07T10:00:00Z", html_url: "https://github.com/o/r/actions/runs/21" },
+      { id: 20, name: "Tests", run_number: 7, status: "completed", conclusion: "failure", head_branch: "feat/x", event: "push", created_at: "2026-12-06T10:00:00Z", html_url: "https://github.com/o/r/actions/runs/20" },
+    ] });
+    const activity = await fetchRepositoryActivity({ owner: "o", repo: "r" }, "test-token", githubMock({ "/actions/runs": runs }) as typeof fetch);
+    expect(activity.runs).toEqual([
+      { id: 21, name: "Workflow", runNumber: 8, status: "in_progress", conclusion: null, branch: null, event: "pull_request", createdAt: "2026-12-07T10:00:00Z", url: "https://github.com/o/r/actions/runs/21" },
+      { id: 20, name: "Tests", runNumber: 7, status: "completed", conclusion: "failure", branch: "feat/x", event: "push", createdAt: "2026-12-06T10:00:00Z", url: "https://github.com/o/r/actions/runs/20" },
+    ]);
+  });
 });
