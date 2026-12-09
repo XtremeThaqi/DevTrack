@@ -6,11 +6,12 @@ import { parseGitHubRepository } from "./github";
 // project actually succeeded.
 export type SyncOutcome = { state: "ok"; fullName: string } | { state: "failed" };
 
-const outcomes = new Map<string, SyncOutcome>();
+// Replaced on every change so useSyncExternalStore sees a new snapshot.
+let outcomes: ReadonlyMap<string, SyncOutcome> = new Map();
 const listeners = new Set<() => void>();
 
 export function recordGitHubSync(projectId: string, outcome: SyncOutcome) {
-  outcomes.set(projectId, outcome);
+  outcomes = new Map(outcomes).set(projectId, outcome);
   listeners.forEach((listener) => listener());
 }
 
@@ -31,6 +32,16 @@ export function useGitHubSync(projectId: string | undefined) {
   );
 }
 
+// Every recorded outcome, for screens that list several projects.
+export function useGitHubSyncOutcomes() {
+  return useSyncExternalStore(
+    subscribe,
+    () => outcomes,
+    () => emptyOutcomes,
+  );
+}
+const emptyOutcomes: ReadonlyMap<string, SyncOutcome> = new Map();
+
 export function githubSyncLabel({
   configured,
   repositoryUrl,
@@ -48,4 +59,23 @@ export function githubSyncLabel({
     return `Synced from ${sync.fullName}`;
   if (sync?.state === "failed") return `GitHub sync failed · ${name}`;
   return `Linked to ${name} · not synced yet`;
+}
+
+// The Projects page note: the sidebar's label for each current project with a
+// supported repository, or "No live GitHub sync" when there is none.
+export function projectsSyncNote(
+  projects: { id: string; name: string; repository?: string; archived?: boolean }[],
+  configured: boolean,
+  outcomes: ReadonlyMap<string, SyncOutcome>,
+) {
+  const linked = configured
+    ? projects.filter((project) => !project.archived && parseGitHubRepository(project.repository))
+    : [];
+  if (!linked.length) return "No live GitHub sync.";
+  return linked
+    .map((project) => {
+      const label = githubSyncLabel({ configured, repositoryUrl: project.repository, sync: outcomes.get(project.id) });
+      return `${project.name}: ${label}.`;
+    })
+    .join(" ");
 }
