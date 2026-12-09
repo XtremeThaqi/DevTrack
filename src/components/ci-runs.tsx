@@ -30,7 +30,7 @@ export function CiRuns({ projectId }: { projectId: string }) {
         </button>
       }
     >
-      {loading && !result && !error && (
+      {loading && !activity && (
         <p role="status" className="muted text-[11px]">Loading workflow runs…</p>
       )}
       {error && !loading && <p role="alert" className="blocked text-[11px]">{error}</p>}

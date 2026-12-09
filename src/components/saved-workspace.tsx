@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -19,6 +20,7 @@ import {
 } from "recharts";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { dataRequest, listAll } from "@/lib/data-client";
+import { runExclusive } from "@/lib/run-exclusive";
 import { projectHref } from "@/lib/utils";
 import { isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
 import { CiRuns } from "./ci-runs";
@@ -121,6 +123,14 @@ export function SavedWorkspace({
     evidence: "",
   });
   const [query, setQuery] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const savingLock = useRef(false);
+  // Stable on purpose: Modal re-runs its focus effect when onClose changes, and
+  // a new function on every keystroke moved focus back to the first field.
+  const closeEditor = useCallback(() => {
+    if (!savingLock.current) setEditor(null);
+  }, []);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -204,6 +214,7 @@ export function SavedWorkspace({
           ? ((record as Log).evidence_state ?? "")
           : "",
     });
+    setFormError("");
     setEditor({ resource, id: record?.id, verification });
   };
   const payload = () => {
@@ -246,19 +257,32 @@ export function SavedWorkspace({
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editor) return;
-    try {
-      await dataRequest(
-        editor.resource,
-        editor.id ? "PATCH" : "POST",
-        payload(),
-        editor.id ? { id: editor.id } : undefined,
-      );
-      setEditor(null);
-      setMessage(`${editor.verification ? "verification note" : labels[editor.resource]} saved.`);
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save.");
-    }
+    const current = editor;
+    await runExclusive(savingLock, async () => {
+      setSaving(true);
+      setFormError("");
+      try {
+        await dataRequest(
+          current.resource,
+          current.id ? "PATCH" : "POST",
+          payload(),
+          current.id ? { id: current.id } : undefined,
+        );
+        // Success: clear the form and close it. On failure the text stays.
+        setForm((value) => ({ ...value, title: "", body: "" }));
+        setEditor(null);
+        setMessage(
+          current.verification
+            ? "Verification note saved."
+            : `${labels[current.resource]} saved.`,
+        );
+        await load();
+      } catch (cause) {
+        setFormError(cause instanceof Error ? cause.message : "Could not save.");
+      } finally {
+        setSaving(false);
+      }
+    });
   };
   const remove = async (resource: Collection, id: string) => {
     if (!window.confirm(`Delete this ${labels[resource]}?`)) return;
@@ -830,10 +854,10 @@ export function SavedWorkspace({
               <button
                 className="btn"
                 type="button"
-                disabled={loading}
+                disabled={loading || saving}
                 onClick={() => openEditor("project_documents", undefined, true)}
               >
-                <Plus size={13} /> Add verification note
+                <Plus size={13} /> {saving ? "Saving…" : "Add verification note"}
               </button>
             }
           >
@@ -890,7 +914,7 @@ export function SavedWorkspace({
         open={editor !== null}
         title={`${editor?.id ? "Edit" : "New"} ${editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}`}
         description="This record is saved to your account."
-        onClose={() => setEditor(null)}
+        onClose={closeEditor}
       >
         <form
           className="modal-content form-grid"
@@ -1014,14 +1038,30 @@ export function SavedWorkspace({
             <button
               type="button"
               className="btn"
-              onClick={() => setEditor(null)}
+              onClick={closeEditor}
+              disabled={saving}
             >
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
-              <Check size={14} /> Save
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              <Check size={14} />{" "}
+              {saving
+                ? "Saving…"
+                : editor?.verification && !editor.id
+                  ? "Add note"
+                  : "Save"}
             </button>
           </div>
+          {saving && (
+            <p role="status" className="muted form-wide text-[11px]">
+              Saving {editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}…
+            </p>
+          )}
+          {formError && !saving && (
+            <p role="alert" className="blocked form-wide text-[11px]">
+              {formError}
+            </p>
+          )}
         </form>
       </Modal>
     </>
