@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ciStatusLabel,
+  isArchitectureDocument,
   isReviewNote,
   isVerificationNote,
   latestCiStatus,
@@ -55,5 +56,16 @@ describe("verification and review notes", () => {
     expect(newVerificationKey()).not.toBe(key);
     expect(verificationKeyPattern.test("sofra-verification")).toBe(false);
     expect(verificationKeyPattern.test("verification:not-a-uuid")).toBe(false);
+  });
+});
+
+describe("API & Architecture documents", () => {
+  const doc = (kind: string, source_key: string | null) => ({ kind, source_key });
+  it("is empty when a project only has review and verification notes", () => {
+    expect([doc("review", null), doc("note", "sofra-verification"), doc("note", newVerificationKey())].filter(isArchitectureDocument)).toEqual([]);
+  });
+  it("keeps notes, architecture and API documents", () => {
+    const docs = [doc("note", null), doc("architecture", null), doc("api", "sofra-api"), doc("review", null)];
+    expect(docs.filter(isArchitectureDocument)).toEqual(docs.slice(0, 3));
   });
 });

@@ -17,6 +17,11 @@ export function isVerificationNote(document: DocumentLike) {
   );
 }
 
+// API & Architecture lists everything except review and verification notes.
+export function isArchitectureDocument(document: DocumentLike) {
+  return document.kind !== "review" && !isVerificationNote(document);
+}
+
 export function isReviewNote(document: DocumentLike) {
   return document.kind === "review" && !isVerificationNote(document);
 }

@@ -26,6 +26,42 @@ export function filterProjects(projects: Project[], query: string, kind: string,
       : Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name));
 }
 
+const kindLabels = {
+  populated: { account: "Sofra snapshot", preview: "Populated" },
+  example: { account: "Examples", preview: "Examples" },
+  session: { account: "Saved projects", preview: "Session projects" },
+} as const;
+
+// Only filters that match at least one project. A per-kind option appears only
+// when the current projects have more than one kind; otherwise it would repeat
+// "All current".
+export function projectFilterOptions(projects: Project[], configured: boolean) {
+  const current = projects.filter((project) => !project.archived);
+  const kinds = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter((kind) =>
+    current.some((project) => project.kind === kind),
+  );
+  return [
+    { value: "all", label: "All current" },
+    ...(kinds.length > 1
+      ? kinds.map((kind) => ({ value: kind, label: kindLabels[kind][configured ? "account" : "preview"] }))
+      : []),
+    ...(projects.some((project) => project.archived) ? [{ value: "archived", label: "Archived" }] : []),
+  ];
+}
+
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// One deadline format everywhere, e.g. "6 Dec 2026", matching the date part of
+// the Sofra snapshot label. Deadlines are stored per day, so no time zone math.
+export function formatDeadline(value: string | null | undefined): string | null {
+  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const monthName = monthNames[Number(month) - 1];
+  if (!monthName || Number(day) < 1 || Number(day) > 31) return null;
+  return `${Number(day)} ${monthName} ${year}`;
+}
+
 export function makeReport(generatedAt: Date): string {
   return `# DevTrack — Sofra progress snapshot
 

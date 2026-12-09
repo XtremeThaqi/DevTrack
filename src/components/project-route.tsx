@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CircleHelp } from "lucide-react";
 import { useDemo } from "@/state/demo-context";
-import { projectHref } from "@/lib/utils";
+import { formatDeadline, projectHref } from "@/lib/utils";
 import { EvidenceTag, EmptyState, PageHeading, Panel } from "./ui";
 import { SnapshotNotice } from "./facts";
 import { SofraOverview } from "./sofra-overview";
@@ -53,7 +53,7 @@ export function ProjectRoute({ projectId, section, extraSegments }: {
       ["Repository", project.repository || "Not supplied"],
       ["Stack", project.stack || "Not supplied"],
       ["Start date", project.startDate || "Not supplied"],
-      ["Deadline", project.deadline || "Not supplied"],
+      ["Deadline", formatDeadline(project.deadline) ?? "Not supplied"],
     ].map(([label, value]) => <div className="detail-row" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><Link className="inline-link mt-5" href="/projects">Manage in directory <ArrowRight size={13} /></Link></Panel></div>
   </>;
 }

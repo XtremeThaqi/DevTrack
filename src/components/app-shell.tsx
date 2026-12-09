@@ -7,6 +7,7 @@ import { Activity, ArrowLeftToLine, ArrowRightToLine, Blocks, ChevronDown, Chevr
 import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useDemo } from "@/state/demo-context";
+import { githubSyncLabel, useGitHubSync } from "@/lib/github-sync";
 import { projectHref } from "@/lib/utils";
 import { Modal } from "./ui";
 import { signOut } from "@/app/auth/actions";
@@ -47,6 +48,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mobileNavRef = useRef<HTMLElement>(null);
   const routeProjectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const currentProject = projects.find((project) => project.id === routeProjectId) ?? projects[0];
+  const sync = useGitHubSync(currentProject?.id);
+  const syncLabel = githubSyncLabel({ configured, repositoryUrl: currentProject?.repository, sync });
   const isLogin = pathname === "/login" || pathname.startsWith("/auth/");
   const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
 
@@ -103,7 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         return <NavLink key={item.label} href={href} icon={item.icon} label={item.label} active={pathname === href} onClick={closeMenus} collapsed={collapsed} />;
       })}</nav>
     </div>
-    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? "Account workspace" : "Supplied snapshot"}<br /><small>No live GitHub sync</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit">Sign out</button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
+    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? "Account workspace" : "Supplied snapshot"}<br /><small>{syncLabel}</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit">Sign out</button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
   </div>;
 
   return <div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>

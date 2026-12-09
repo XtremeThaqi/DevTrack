@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boardColumns, seedBoard, seedProjects, sofraFacts } from "./mock-data";
-import { filterProjects, formatCountdown, makeReport, projectHref } from "./utils";
+import { filterProjects, formatCountdown, formatDeadline, makeReport, projectFilterOptions, projectHref } from "./utils";
 
 describe("supplied snapshot", () => {
   it("keeps only Sofra populated and leaves examples without invented repositories", () => {
@@ -57,5 +57,45 @@ describe("deadline and export", () => {
     expect(report).toContain("PR #3 open and unmerged");
     expect(report).toContain("Review state unknown");
     expect(report).toContain("no live GitHub connection");
+  });
+});
+
+describe("Projects filters", () => {
+  const saved = (id: string, extra: Partial<(typeof seedProjects)[number]> = {}) => ({ ...seedProjects[0], id, name: id, kind: "session" as const, archived: false, ...extra });
+  const values = (options: { value: string }[]) => options.map((option) => option.value);
+
+  it("drops Examples and Session projects when no saved project matches them", () => {
+    const options = projectFilterOptions([saved("a"), saved("b")], true);
+    expect(values(options)).toEqual(["all"]);
+    expect(options.map((option) => option.label)).not.toContain("Examples");
+    expect(options.map((option) => option.label)).not.toContain("Session projects");
+  });
+
+  it("offers a kind filter only when it splits real projects, and Archived only when one is archived", () => {
+    const options = projectFilterOptions([saved("a"), saved("sofra", { kind: "populated" }), saved("old", { archived: true })], true);
+    expect(options).toEqual([
+      { value: "all", label: "All current" },
+      { value: "populated", label: "Sofra snapshot" },
+      { value: "session", label: "Saved projects" },
+      { value: "archived", label: "Archived" },
+    ]);
+    for (const option of options.slice(1))
+      expect(filterProjects([saved("a"), saved("sofra", { kind: "populated" }), saved("old", { archived: true })], "", option.value, "name").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the preview filters that match the supplied snapshot", () => {
+    expect(values(projectFilterOptions(seedProjects, false))).toEqual(["all", "populated", "example"]);
+  });
+});
+
+describe("formatDeadline", () => {
+  it("uses one day-month-year format", () => {
+    expect(formatDeadline("2026-12-06")).toBe("6 Dec 2026");
+    expect(formatDeadline("2027-01-15T23:59:00+01:00")).toBe("15 Jan 2027");
+    expect(sofraFacts.deadlineLabel.startsWith(formatDeadline(sofraFacts.deadlineUtc) ?? "")).toBe(true);
+  });
+
+  it("returns null for missing or malformed dates", () => {
+    for (const value of [undefined, null, "", "06/12/2026", "2026-13-01"]) expect(formatDeadline(value)).toBeNull();
   });
 });
