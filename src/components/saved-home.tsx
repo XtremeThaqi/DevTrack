@@ -15,7 +15,7 @@ import {
 import { useDemo } from "@/state/demo-context";
 import { listAll } from "@/lib/data-client";
 import { boardColumns } from "@/lib/mock-data";
-import { projectHref } from "@/lib/utils";
+import { formatDeadline, projectHref } from "@/lib/utils";
 import { EmptyState, Metric, PageHeading, Panel } from "./ui";
 
 type Task = { id: string; column_name: string };
@@ -147,7 +147,7 @@ export function SavedHome() {
               upcoming.map((project) => (
                 <div className="detail-row" key={project.id}>
                   <span>{project.name}</span>
-                  <strong>{project.deadline}</strong>
+                  <strong>{formatDeadline(project.deadline)}</strong>
                 </div>
               ))
             ) : (

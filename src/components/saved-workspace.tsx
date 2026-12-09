@@ -21,8 +21,8 @@ import {
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { dataRequest, listAll } from "@/lib/data-client";
 import { runExclusive } from "@/lib/run-exclusive";
-import { projectHref } from "@/lib/utils";
-import { isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
+import { formatDeadline, projectHref } from "@/lib/utils";
+import { isArchitectureDocument, isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
 import { CiRuns } from "./ci-runs";
 import { GitHubActivity } from "./github-activity";
 import {
@@ -534,7 +534,7 @@ export function SavedWorkspace({
               <div className="dashboard-grid mt-5">
                 <Panel title="Upcoming deadline">
                   <p className="secondary">
-                    {project.deadline ?? "No deadline set"}
+                    {formatDeadline(project.deadline) ?? "No deadline set"}
                   </p>
                 </Panel>
                 <Panel title="Development activity">
@@ -722,9 +722,9 @@ export function SavedWorkspace({
                 </button>
               }
             >
-              {data.project_documents.length ? (
+              {data.project_documents.some(isArchitectureDocument) ? (
                 data.project_documents
-                  .filter((item) => item.kind !== "review" && !isVerificationNote(item))
+                  .filter(isArchitectureDocument)
                   .map((item) => (
                     <article className="detail-row" key={item.id}>
                       <div>

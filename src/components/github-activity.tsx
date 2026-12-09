@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { GitCommitHorizontal, GitPullRequest, Github, PlayCircle, RotateCcw } from "lucide-react";
+import { recordGitHubSync } from "@/lib/github-sync";
 import type { GitHubResult, PullSummary, ReviewState, RunSummary } from "@/lib/github";
 import { EmptyState, EvidenceTag, ExternalLink, Panel } from "./ui";
 
@@ -40,7 +41,12 @@ export function useGitHubActivity(projectId: string) {
       const body = (await response.json().catch(() => ({}))) as { data?: GitHubResult; error?: string };
       if (!response.ok || !body.data) throw new Error(body.error ?? "Could not read repository activity.");
       setResult(body.data);
+      recordGitHubSync(
+        projectId,
+        body.data.state === "ok" ? { state: "ok", fullName: body.data.activity.repository.fullName } : { state: "failed" },
+      );
     } catch (cause) {
+      recordGitHubSync(projectId, { state: "failed" });
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Could not read repository activity.");
     } finally {
