@@ -84,7 +84,7 @@ Not covered in Phase 1:
 
 ### Verification checkpoint — 11 December 2026 (Phase 1, signed-in review)
 
-Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` after merging `feat/overview-timeline` (Activity timeline on project Overview) and `d8ac5d5` (sign-out uses scope `local`, which resolves the global sign-out observation above). No credentials or addresses are recorded here. **Result: the password reset gate is still open, so DevTrack remains not cleared for deployment.**
+Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` after merging `feat/overview-timeline` (Activity timeline on project Overview) and `d8ac5d5` (sign-out uses scope `local`, which resolves the global sign-out observation above). No credentials or addresses are recorded here. **Result: every Phase 1 gate passes (the password reset gate passed later the same day; see below).** Deployment itself is still a separate, authorized step.
 
 | Gate | Result |
 | --- | --- |
@@ -97,7 +97,12 @@ Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` 
 | Signed-in review, desktop 1280px, tablet 768px and mobile 375px: Home, Projects, Settings, update password, not found, and every project section, including the Activity timeline; the mobile navigation drawer; the sign-in page | Pass after the fixes below: axe WCAG 2.1 A/AA plus best practice (including contrast) reports no violations; no horizontal page overflow; every focusable element has a visible focus style and a name |
 | Reduced motion: OS setting emulated, and the saved "Reduce nonessential motion" preference | Pass after the fix below |
 | Form errors: blank project name, `http://` repository link, blank task title, unknown time zone, short new password | Pass after the fixes below: each shows a specific message inside the open form |
-| Password reset email and password update | **Open**: `.env.e2e.local` still holds the two `example.com` accounts, which Supabase Auth refuses to send recovery mail to. Re-run `tmp/reset.mjs` once the file holds the confirmed accounts with real inboxes. |
+| Password reset email and password update (account B, a confirmed Gmail plus-address) | **Pass**: the reset request was accepted and Supabase recorded the email; the emailed PKCE link opened `/auth/update-password` with a session; a temporary password was set; the old password was rejected and the temporary one signed in; the original password was restored, signs in again, and the temporary one no longer works. No password or link was printed. |
+| Live Playwright with the new two-account pair (account A replaced by a dashboard-created, auto-confirmed account) | Pass: 4/4; both accounts sign in |
+
+Notes from the reset run:
+- Supabase's built-in email service allows about two auth emails per hour. The two registration confirmations used that up, so the first reset request was refused with `429 over_email_send_rate_limit`, and the app showed "Reset request failed. Please try again later." Configure custom SMTP before launch, or sign-up, confirmation and recovery emails will fail under any real load.
+- Signing up again with an address that already has an account resends the confirmation but leaves the old password unchanged. This is Supabase's behaviour, and it is why the first replacement for account A could not sign in.
 
 Fixed during the review, one commit each:
 - Form errors: a blank project name did nothing, and server errors appeared behind the open project modal. Errors now show inside the form and clear on the next edit. Validation messages are plain ("Enter a project name.") instead of Zod defaults. An unknown time zone was saved; it is now rejected with a specific message. `Europe/Pristina` (the default, not an IANA name) is still accepted.
