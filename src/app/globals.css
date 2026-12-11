@@ -264,6 +264,7 @@ article.detail-row > .flex { flex: none; }
   .mobile-overlay { display: block; position: fixed; inset: 0; z-index: 90; background: #0009; }
   .mobile-sidebar { width: min(86vw, 280px); height: 100%; overflow: auto; background: var(--sidebar); border-right: 1px solid var(--line-strong); }
   .mobile-close { display: inline-flex; }
+  .mobile-sidebar .collapse-control { display: none; }
   .content { min-height: calc(100vh - 55px); padding: 23px 16px 56px; }
   .page-heading { align-items: flex-start; margin-bottom: 17px; }
   .page-heading h1 { font-size: 25px; }
