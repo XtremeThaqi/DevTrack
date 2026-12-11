@@ -36,7 +36,7 @@ function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { projects, configured, appearance, account, loadAccount, resetAccount } = useDemo();
+  const { projects, configured, appearance, account, loadAccount, resetAccount, refresh } = useDemo();
   const prefersReduced = useReducedMotion() || appearance.reduce_motion;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -54,10 +54,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
   // Load the saved appearance once per signed-in visit (the shell outlives sign-in).
   // On the sign-in screens, drop the previous account's settings.
+  // Signing in moves from /login to the app without a page load, so the
+  // project list loaded (and refused) on /login must be fetched again.
+  const wasLogin = useRef(isLogin);
   useEffect(() => {
     if (isLogin) resetAccount();
-    else void loadAccount();
-  }, [isLogin, loadAccount, resetAccount]);
+    else {
+      void loadAccount();
+      if (wasLogin.current) void refresh();
+    }
+    wasLogin.current = isLogin;
+  }, [isLogin, loadAccount, resetAccount, refresh]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

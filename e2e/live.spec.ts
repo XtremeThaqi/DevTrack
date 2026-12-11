@@ -32,6 +32,8 @@ async function signIn(
   await expect(
     page.getByRole("heading", { name: "Development, at a glance" }),
   ).toBeVisible();
+  // Regression: Home kept the 401 from /login until a reload.
+  await expect(page.getByText("Sign in to continue.")).toHaveCount(0);
 }
 
 test("saved work survives sessions and is isolated between accounts", async ({
