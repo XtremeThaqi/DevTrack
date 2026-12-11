@@ -114,6 +114,33 @@ Fixed during the review, one commit each:
 - Task board on phones: the saved board now has the "Jump to board column" links that the preview board already had.
 - Preferences: saved density and "Reduce nonessential motion" applied only while Settings was open. They now apply on every page, Framer Motion included, and reset on the sign-in screens.
 
+### Verification checkpoint — 11 December 2026 (Phase 2, shared demo)
+
+Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only. Setup, the hourly reset, pausing and removal are documented in [`docs/DEMO.md`](DEMO.md). No credentials are recorded here.
+
+| Gate | Result |
+| --- | --- |
+| Migrations `202612110005_demo_account_guard` and `202612110006_demo_workspace_reset`, applied with `supabase db push --remote` after review | Pass: the ledger versions match the files |
+| Demo account (`demo@devtrack.example`, created in the dashboard with Auto Confirm) listed in `private.locked_accounts` | Pass |
+| Database guard, probed in rolled-back blocks: password, email, email-change request, phone, soft delete and delete of the demo row | Pass: all refused; a sign-in timestamp update is allowed |
+| Demo through Supabase Auth with the publishable key: sign-in, refresh, sign-out; password change refused; original password still works | Pass |
+| Accounts A and B after both migrations: Supabase sign-in, refresh, metadata update, sign-out; app sign-in, API, sign-out | Pass |
+| Try the demo: Home lists the sample projects without a reload; the shell and Settings label the shared demo; the update-password and reset forms refuse the demo; the Sofra import is refused | Pass |
+| Two visitors in the demo at once: one signs out, the other stays signed in | Pass |
+| No Sofra text on Home, Projects or Settings, for the demo and for account A | Pass |
+| `private.reset_demo_workspace()`: owned by `postgres`, empty search path; not executable by `anon`, `authenticated` or `public` | Pass |
+| `pg_cron` job `devtrack-demo-reset`: `0 * * * *`, runs as `postgres`, active | Pass |
+| Seed (`npm run seed:demo`): 4 projects, 23 tasks in all five columns, 8 milestones, 7 development notes, 6 documents, 2 reports. After a visitor deleted a project, added one and renamed the profile, a second run restored an identical fingerprint. Other accounts' rows and last-change times were unchanged | Pass |
+| Reset fail-safe, in rolled-back blocks: no demo listed, two listed, or a listed id that isn't a `devtrack.example` user | Pass: each stops before touching any row |
+| `npm run lint`, `npm run typecheck`, `npm test` (104), the build with Supabase values, preview Playwright (15), live Playwright (4) | Pass |
+| Signed-in accessibility review of the seeded demo at 1280, 768 and 375px | Pass: no findings |
+
+Bug found and fixed: after signing in, Home showed "Sign in to continue." and no projects until a reload, because the project list was loaded only on the first page (`/login`, where it gets a 401). This affected normal sign-in too (commit `9fea249`). A live-test assertion covers it; it failed before the fix.
+
+Open items:
+- Sessions build up for the demo. Each browser that leaves without signing out keeps a session in `auth.sessions`, and the hourly reset does not touch Auth tables. Supabase session time limits need a paid plan. Pruning demo sessions that have been idle for a day would need a change to the reset function.
+- Home's "Upcoming deadlines" also lists deadlines that have passed (the demo's completed Portfolio refresh project shows one).
+
 ## 4. Private GitHub repository
 
 The local Git history already exists. If automatic creation remains unavailable, create `DevTrack` under `XtremeThaqi` at GitHub → New repository, select **Private**, and leave the README, `.gitignore`, and license initialization options unchecked. Then, from this directory:
