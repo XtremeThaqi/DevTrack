@@ -570,6 +570,20 @@ export function SavedWorkspace({
                   />
                 </div>
               </div>
+              <nav
+                className="mobile-column-jump"
+                aria-label="Jump to board column"
+              >
+                {boardColumns.map((column, index) => (
+                  <a
+                    className="btn"
+                    key={column}
+                    href={`#board-column-${index}`}
+                  >
+                    {column}
+                  </a>
+                ))}
+              </nav>
               <div className="kanban-scroll">
                 <div className="kanban">
                   {boardColumns.map((column, index) => (
