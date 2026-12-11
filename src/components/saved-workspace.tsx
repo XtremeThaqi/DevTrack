@@ -504,6 +504,11 @@ export function SavedWorkspace({
                             }
                           >
                             {item.completed_at ? "Completed" : "Mark complete"}
+                            <span className="sr-only">
+                              {item.completed_at
+                                ? `: ${item.title}. Select to reopen.`
+                                : ` ${item.title}`}
+                            </span>
                           </button>
                           <button
                             className="icon-button"
@@ -635,13 +640,13 @@ export function SavedWorkspace({
                                 className="btn"
                                 onClick={() => openEditor("tasks", task)}
                               >
-                                Edit
+                                Edit<span className="sr-only"> {task.title}</span>
                               </button>
                               <button
                                 className="btn"
                                 onClick={() => void remove("tasks", task.id)}
                               >
-                                Delete
+                                Delete<span className="sr-only"> {task.title}</span>
                               </button>
                             </div>
                           </article>
@@ -682,6 +687,7 @@ export function SavedWorkspace({
                           rel="noreferrer"
                         >
                           Evidence link
+                          <span className="sr-only"> for {item.title} (opens in new tab)</span>
                         </a>
                       )}
                     </div>
@@ -690,13 +696,13 @@ export function SavedWorkspace({
                         className="btn"
                         onClick={() => openEditor("development_logs", item)}
                       >
-                        Edit
+                        Edit<span className="sr-only"> {item.title}</span>
                       </button>
                       <button
                         className="btn"
                         onClick={() => void remove("development_logs", item.id)}
                       >
-                        Delete
+                        Delete<span className="sr-only"> {item.title}</span>
                       </button>
                     </div>
                   </article>
@@ -739,7 +745,7 @@ export function SavedWorkspace({
                           className="btn"
                           onClick={() => openEditor("project_documents", item)}
                         >
-                          Edit
+                          Edit<span className="sr-only"> {item.title}</span>
                         </button>
                         <button
                           className="btn"
@@ -747,7 +753,7 @@ export function SavedWorkspace({
                             void remove("project_documents", item.id)
                           }
                         >
-                          Delete
+                          Delete<span className="sr-only"> {item.title}</span>
                         </button>
                       </div>
                     </article>
@@ -780,19 +786,20 @@ export function SavedWorkspace({
                           className="btn"
                           onClick={() => exportReport(item)}
                         >
-                          <Download size={13} /> Markdown
+                          <Download size={13} aria-hidden="true" /> Markdown
+                          <span className="sr-only"> download of {item.title}</span>
                         </button>
                         <button
                           className="btn"
                           onClick={() => openEditor("saved_reports", item)}
                         >
-                          Edit
+                          Edit<span className="sr-only"> {item.title}</span>
                         </button>
                         <button
                           className="btn"
                           onClick={() => void remove("saved_reports", item.id)}
                         >
-                          Delete
+                          Delete<span className="sr-only"> {item.title}</span>
                         </button>
                       </div>
                     </article>
@@ -828,7 +835,7 @@ export function SavedWorkspace({
                           className="btn"
                           onClick={() => openEditor("project_documents", item)}
                         >
-                          Edit
+                          Edit<span className="sr-only"> {item.title}</span>
                         </button>
                       </div>
                     ))
@@ -889,13 +896,13 @@ export function SavedWorkspace({
                       className="btn"
                       onClick={() => openEditor("project_documents", item, true)}
                     >
-                      Edit
+                      Edit<span className="sr-only"> {item.title}</span>
                     </button>
                     <button
                       className="btn"
                       onClick={() => void remove("project_documents", item.id)}
                     >
-                      Delete
+                      Delete<span className="sr-only"> {item.title}</span>
                     </button>
                   </div>
                 </article>
