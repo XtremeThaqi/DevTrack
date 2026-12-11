@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Github, Save, Settings2 } from "lucide-react";
 import { dataRequest } from "@/lib/data-client";
 import { toPreferencesUpdate, type Preferences } from "@/lib/preferences";
@@ -14,7 +14,9 @@ const defaults: Preferences = {
   time_zone: "Europe/Pristina",
 };
 export function SavedSettings() {
-  const { projects, refresh } = useDemo();
+  const { projects, refresh, setAppearance } = useDemo();
+  // The last saved values: the live preview falls back to them on leaving.
+  const saved = useRef<Preferences>(defaults);
   const [name, setName] = useState("");
   const [preferences, setPreferences] = useState<Preferences>(defaults);
   const [loading, setLoading] = useState(true);
@@ -30,6 +32,7 @@ export function SavedSettings() {
         if (active) {
           setName(profile?.display_name ?? "");
           setPreferences(prefs ?? defaults);
+          saved.current = prefs ?? defaults;
           setLoading(false);
         }
       })
@@ -46,15 +49,9 @@ export function SavedSettings() {
     };
   }, []);
   useEffect(() => {
-    document.body.classList.toggle(
-      "density-comfortable",
-      preferences.density === "comfortable",
-    );
-    document.body.classList.toggle("motion-off", preferences.reduce_motion);
-    return () => {
-      document.body.classList.remove("density-comfortable", "motion-off");
-    };
-  }, [preferences.density, preferences.reduce_motion]);
+    if (!loading) setAppearance(preferences);
+  }, [loading, preferences, setAppearance]);
+  useEffect(() => () => setAppearance(saved.current), [setAppearance]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
@@ -68,6 +65,7 @@ export function SavedSettings() {
           toPreferencesUpdate(preferences),
         ),
       ]);
+      saved.current = preferences;
       setMessage("Settings saved to your account.");
     } catch (cause) {
       setError(

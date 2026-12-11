@@ -12,6 +12,10 @@ import {
 import { seedProjects, type Project } from "@/lib/mock-data";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { dataRequest, listAll } from "@/lib/data-client";
+import type { Preferences } from "@/lib/preferences";
+
+export type Appearance = Pick<Preferences, "density" | "reduce_motion">;
+const defaultAppearance: Appearance = { density: "compact", reduce_motion: false };
 
 type ProjectRow = {
   id: string;
@@ -77,6 +81,10 @@ interface DemoContextValue {
     project: Omit<Project, "id" | "kind" | "pinned" | "archived">,
   ) => Promise<string>;
   updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
+  // Saved density and motion preferences, applied on every page.
+  appearance: Appearance;
+  setAppearance: (appearance: Appearance) => void;
+  loadAppearance: () => Promise<void>;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -88,6 +96,34 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   );
   const [loading, setLoading] = useState(configured);
   const [error, setError] = useState("");
+  const [appearance, setAppearanceState] =
+    useState<Appearance>(defaultAppearance);
+  const setAppearance = useCallback(
+    (next: Appearance) =>
+      setAppearanceState((current) =>
+        current.density === next.density &&
+        current.reduce_motion === next.reduce_motion
+          ? current
+          : { density: next.density, reduce_motion: next.reduce_motion },
+      ),
+    [],
+  );
+  const loadAppearance = useCallback(async () => {
+    if (!configured) return;
+    try {
+      const saved = await dataRequest<Preferences | null>("user_preferences");
+      setAppearance(saved ?? defaultAppearance);
+    } catch {
+      setAppearance(defaultAppearance);
+    }
+  }, [configured, setAppearance]);
+  useEffect(() => {
+    document.body.classList.toggle(
+      "density-comfortable",
+      appearance.density === "comfortable",
+    );
+    document.body.classList.toggle("motion-off", appearance.reduce_motion);
+  }, [appearance]);
   const refresh = useCallback(async () => {
     if (!configured) return;
     setLoading(true);
@@ -114,6 +150,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       refresh,
+      appearance,
+      setAppearance,
+      loadAppearance,
       createProject: async (input) => {
         if (configured) {
           const row = await dataRequest<ProjectRow>(
@@ -153,7 +192,16 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         );
       },
     }),
-    [projects, configured, loading, error, refresh],
+    [
+      projects,
+      configured,
+      loading,
+      error,
+      refresh,
+      appearance,
+      setAppearance,
+      loadAppearance,
+    ],
   );
 
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;

@@ -13,11 +13,14 @@ export default function SettingsPage() {
   const [density, setDensity] = useState<"compact" | "comfortable">("compact");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [message, setMessage] = useState("");
+  // Session-only preview. With an account, SavedSettings and the shared
+  // provider own these classes, so this must not touch them.
   useEffect(() => {
+    if (configured) return;
     document.body.classList.toggle("density-comfortable", density === "comfortable");
     document.body.classList.toggle("motion-off", reducedMotion);
     return () => { document.body.classList.remove("density-comfortable", "motion-off"); };
-  }, [density, reducedMotion]);
+  }, [configured, density, reducedMotion]);
   const saveProfile = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage("Profile preview applied for this session only. No account was updated.");

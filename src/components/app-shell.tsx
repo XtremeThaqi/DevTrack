@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, ArrowLeftToLine, ArrowRightToLine, Blocks, ChevronDown, ChevronRight, Code2, FileText, FlaskConical, FolderKanban, House, LayoutDashboard, ListChecks, LogOut, Menu, Search, Settings, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
 import { useDemo } from "@/state/demo-context";
 import { githubSyncLabel, useGitHubSync } from "@/lib/github-sync";
 import { projectHref } from "@/lib/utils";
@@ -36,8 +36,8 @@ function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { projects, configured } = useDemo();
-  const prefersReduced = useReducedMotion();
+  const { projects, configured, appearance, loadAppearance, setAppearance } = useDemo();
+  const prefersReduced = useReducedMotion() || appearance.reduce_motion;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -52,6 +52,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const syncLabel = githubSyncLabel({ configured, repositoryUrl: currentProject?.repository, sync });
   const isLogin = pathname === "/login" || pathname.startsWith("/auth/");
   const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
+  // Load the saved appearance once per signed-in visit (the shell outlives sign-in).
+  // On the sign-in screens, drop the previous account's settings.
+  useEffect(() => {
+    if (isLogin) setAppearance({ density: "compact", reduce_motion: false });
+    else void loadAppearance();
+  }, [isLogin, loadAppearance, setAppearance]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -109,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? "Account workspace" : "Supplied snapshot"}<br /><small>{syncLabel}</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit" title={collapsed ? "Sign out" : undefined}><LogOut size={17} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">Sign out</span></button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
   </div>;
 
-  return <div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>
+  return <MotionConfig reducedMotion={appearance.reduce_motion ? "always" : "user"}><div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>
     <a className="skip-link" href="#main-content">Skip to content</a>
     <aside className="sidebar" aria-label="Main sidebar">{sidebar}</aside>
     <header className="mobile-topbar"><button ref={mobileTriggerRef} className="icon-button" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Link className="mobile-brand" href="/"><span className="brand-mark"><Activity size={16} /></span>DevTrack</Link><button className="icon-button" aria-label="Search screens" onClick={() => setCommandOpen(true)}><Search size={18} /></button></header>
@@ -121,5 +127,5 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="command-input-row"><Search size={18} /><input ref={searchRef} className="command-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search screens…" aria-label="Search screens" /><kbd>ESC</kbd></div>
       <div className="command-results">{commands.length ? commands.map((item) => <button key={item.href} onClick={() => { setCommandOpen(false); setQuery(""); router.push(item.href); }}><span>{item.label}</span><small>{item.group}</small></button>) : <p className="muted command-empty">No matching screens</p>}</div>
     </Modal>
-  </div>;
+  </div></MotionConfig>;
 }
