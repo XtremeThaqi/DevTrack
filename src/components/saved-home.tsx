@@ -137,7 +137,7 @@ export function SavedHome() {
             ) : (
               <EmptyState
                 title="No projects yet"
-                description="Create your first project, or add the optional Sofra snapshot in Settings."
+                description="Create your first project to start tracking its work."
                 compact
               />
             )}

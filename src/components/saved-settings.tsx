@@ -14,7 +14,7 @@ const defaults: Preferences = {
   time_zone: "Europe/Pristina",
 };
 export function SavedSettings() {
-  const { projects, refresh, setAppearance } = useDemo();
+  const { projects, refresh, setAppearance, account } = useDemo();
   // The last saved values: the live preview falls back to them on leaving.
   const saved = useRef<Preferences>(defaults);
   const [name, setName] = useState("");
@@ -179,27 +179,29 @@ export function SavedSettings() {
               </div>
             </form>
           </Panel>
-          <Panel
-            title="Optional Sofra snapshot"
-            subtitle="Only added when you choose"
-          >
-            <p className="secondary text-[12px]">
-              Imports the supplied Day 2, Day 3, test and deadline facts after
-              the optional database helper is installed. It does not connect to
-              GitHub.
-            </p>
-            <button
-              className="btn mt-4"
-              onClick={() => void addSofra()}
-              disabled={projects.some(
-                (project) => project.kind === "populated",
-              )}
+          {account.sofraImport && (
+            <Panel
+              title="Optional Sofra snapshot"
+              subtitle="Only added when you choose"
             >
-              {projects.some((project) => project.kind === "populated")
-                ? "Sofra already added"
-                : "Add Sofra snapshot"}
-            </button>
-          </Panel>
+              <p className="secondary text-[12px]">
+                Imports the supplied Day 2, Day 3, test and deadline facts after
+                the optional database helper is installed. It does not connect
+                to GitHub.
+              </p>
+              <button
+                className="btn mt-4"
+                onClick={() => void addSofra()}
+                disabled={projects.some(
+                  (project) => project.kind === "populated",
+                )}
+              >
+                {projects.some((project) => project.kind === "populated")
+                  ? "Sofra already added"
+                  : "Add Sofra snapshot"}
+              </button>
+            </Panel>
+          )}
         </div>
         <div className="dashboard-stack">
           <Panel
@@ -219,8 +221,9 @@ export function SavedSettings() {
             action={<Settings2 size={16} className="muted" />}
           >
             <p className="secondary text-[12px]">
-              Authentication is handled by the configured Supabase project.
-              Password reset is available from the sign-in screen.
+              {account.demo
+                ? "This is the shared demo account. Its password and email can't be changed, and its sample data resets every hour."
+                : "Authentication is handled by the configured Supabase project. Password reset is available from the sign-in screen."}
             </p>
           </Panel>
         </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasTrustedMutationOrigin } from "@/lib/request-origin";
+import { isDemoEmail, isSofraImportEnabled } from "@/lib/demo";
 
 export async function POST(request: NextRequest) {
   if (!hasTrustedMutationOrigin(request))
@@ -22,6 +23,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Sign in to continue." },
       { status: 401 },
+    );
+  if (!isSofraImportEnabled())
+    return NextResponse.json(
+      { error: "The optional Sofra import is not enabled." },
+      { status: 404 },
+    );
+  if (isDemoEmail(user.email))
+    return NextResponse.json(
+      { error: "The shared demo can't import the Sofra snapshot." },
+      { status: 403 },
     );
   const { data, error } = await supabase.rpc("seed_sofra_workspace");
   if (error?.code === "PGRST202")

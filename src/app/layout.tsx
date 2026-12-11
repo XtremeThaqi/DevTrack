@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "DevTrack — Developer workspace", template: "%s · DevTrack" },
-  description: "A focused developer project workspace. Phase 1 uses a clearly labeled supplied snapshot and session-only interactions.",
+  description: "A focused workspace for tracking development projects: tasks, milestones, notes and reports.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

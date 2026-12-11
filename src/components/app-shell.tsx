@@ -36,7 +36,7 @@ function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { projects, configured, appearance, loadAppearance, setAppearance } = useDemo();
+  const { projects, configured, appearance, account, loadAccount, resetAccount } = useDemo();
   const prefersReduced = useReducedMotion() || appearance.reduce_motion;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -55,9 +55,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Load the saved appearance once per signed-in visit (the shell outlives sign-in).
   // On the sign-in screens, drop the previous account's settings.
   useEffect(() => {
-    if (isLogin) setAppearance({ density: "compact", reduce_motion: false });
-    else void loadAppearance();
-  }, [isLogin, loadAppearance, setAppearance]);
+    if (isLogin) resetAccount();
+    else void loadAccount();
+  }, [isLogin, loadAccount, resetAccount]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -88,10 +88,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   if (isLogin) return <main className="login-route">{children}</main>;
-  const activeProject = routeProjectId ?? "sofra";
+  // The preview's populated project is "sofra"; with an account, project links
+  // follow the open or first saved project, and are hidden when there is none.
+  const activeProject = routeProjectId ?? (configured ? currentProject?.id : "sofra");
   const commands = [
     ...globalNav.map((item) => ({ label: item.label, href: item.href, group: "Global" })),
-    ...projectNav.map((item) => ({ label: item.label, href: projectHref(activeProject, item.segment), group: "Workspace" })),
+    ...(activeProject ? projectNav.map((item) => ({ label: item.label, href: projectHref(activeProject, item.segment), group: "Workspace" })) : []),
     { label: "Settings", href: "/settings", group: "Account" },
   ].filter((item) => item.label.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 
@@ -106,13 +108,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         {switcherOpen && <div className="switch-menu" aria-label="Projects">{projects.filter((project) => !project.archived).map((project) => <button key={project.id} onClick={() => { closeMenus(); router.push(projectHref(project.id)); }}><span className="project-monogram">{project.name[0]}</span><span><strong>{project.name}</strong><small>{project.kind === "example" ? "Example" : project.kind === "session" ? "Session only" : "Populated"}</small></span></button>)}</div>}
       </div>
-      <p className="nav-heading project-nav-heading">Project navigation</p>
+      {activeProject && <><p className="nav-heading project-nav-heading">Project navigation</p>
       <nav aria-label="Project navigation">{projectNav.map((item) => {
         const href = projectHref(activeProject, item.segment);
         return <NavLink key={item.label} href={href} icon={item.icon} label={item.label} active={pathname === href} onClick={closeMenus} collapsed={collapsed} />;
-      })}</nav>
+      })}</nav></>}
     </div>
-    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? "Account workspace" : "Supplied snapshot"}<br /><small>{syncLabel}</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit" title={collapsed ? "Sign out" : undefined}><LogOut size={17} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">Sign out</span></button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
+    <div className="sidebar-footer"><div className="snapshot-note"><span className="snapshot-dot" /><span className="snapshot-copy">{configured ? account.demo ? "Shared demo workspace" : "Account workspace" : "Supplied snapshot"}<br /><small>{account.demo ? "Sample data resets every hour" : syncLabel}</small></span></div><NavLink href="/settings" icon={Settings} label="Settings" active={pathname === "/settings"} onClick={closeMenus} collapsed={collapsed} />{configured && <form action={signOut}><button className="nav-link" type="submit" title={collapsed ? "Sign out" : undefined}><LogOut size={17} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">Sign out</span></button></form>}<button className="nav-link collapse-control" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ArrowRightToLine size={17} /> : <ArrowLeftToLine size={17} />}<span className="nav-label">{collapsed ? "Expand" : "Collapse"}</span></button></div>
   </div>;
 
   return <MotionConfig reducedMotion={appearance.reduce_motion ? "always" : "user"}><div className={`app-frame ${collapsed ? "app-collapsed" : ""}`}>
@@ -120,7 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <aside className="sidebar" aria-label="Main sidebar">{sidebar}</aside>
     <header className="mobile-topbar"><button ref={mobileTriggerRef} className="icon-button" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={20} /></button><Link className="mobile-brand" href="/"><span className="brand-mark"><Activity size={16} /></span>DevTrack</Link><button className="icon-button" aria-label="Search screens" onClick={() => setCommandOpen(true)}><Search size={18} /></button></header>
     <AnimatePresence>{mobileOpen && <motion.div className="mobile-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeMenus}><motion.aside ref={mobileNavRef} className="mobile-sidebar" initial={{ x: prefersReduced ? 0 : -250 }} animate={{ x: 0 }} exit={{ x: prefersReduced ? 0 : -250 }} transition={{ duration: prefersReduced ? 0 : 0.16 }} onClick={(event) => event.stopPropagation()} aria-label="Mobile navigation">{sidebar}</motion.aside></motion.div>}</AnimatePresence>
-    <div className="main-column"><header className="desktop-topbar"><div className="breadcrumb"><span>DevTrack</span><ChevronRight size={13} /><span>{routeProjectId ? currentProject?.name ?? "Project" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : "Home"}</span></div><div className="topbar-actions"><span className="topbar-snapshot"><span className="snapshot-dot" /> {configured ? "Saved workspace" : "Snapshot data"}</span><button className="search-trigger" onClick={() => setCommandOpen(true)}><Search size={15} aria-hidden="true" /><span>Search screens</span><kbd>⌘ K</kbd></button><Link href="/settings" className="icon-button" title="Settings" aria-label="Settings"><Settings size={17} /></Link></div></header>
+    <div className="main-column"><header className="desktop-topbar"><div className="breadcrumb"><span>DevTrack</span><ChevronRight size={13} /><span>{routeProjectId ? currentProject?.name ?? "Project" : pathname === "/projects" ? "Projects" : pathname === "/settings" ? "Settings" : "Home"}</span></div><div className="topbar-actions"><span className="topbar-snapshot"><span className="snapshot-dot" /> {configured ? account.demo ? "Shared demo" : "Saved workspace" : "Snapshot data"}</span><button className="search-trigger" onClick={() => setCommandOpen(true)}><Search size={15} aria-hidden="true" /><span>Search screens</span><kbd>⌘ K</kbd></button><Link href="/settings" className="icon-button" title="Settings" aria-label="Settings"><Settings size={17} /></Link></div></header>
       <motion.main id="main-content" key={pathname} initial={prefersReduced ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.17 }} className="content" tabIndex={-1}>{children}</motion.main>
     </div>
     <Modal open={commandOpen} title="Go to a screen" description="Search DevTrack screens. Press Escape to close." onClose={() => setCommandOpen(false)} className="command-modal">

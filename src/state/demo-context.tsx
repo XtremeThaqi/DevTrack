@@ -16,6 +16,10 @@ import type { Preferences } from "@/lib/preferences";
 
 export type Appearance = Pick<Preferences, "density" | "reduce_motion">;
 const defaultAppearance: Appearance = { density: "compact", reduce_motion: false };
+// From /api/account: whether this is the shared demo, and whether the
+// optional Sofra import is offered.
+export type AccountFlags = { demo: boolean; sofraImport: boolean };
+const signedOutFlags: AccountFlags = { demo: false, sofraImport: false };
 
 type ProjectRow = {
   id: string;
@@ -84,7 +88,11 @@ interface DemoContextValue {
   // Saved density and motion preferences, applied on every page.
   appearance: Appearance;
   setAppearance: (appearance: Appearance) => void;
-  loadAppearance: () => Promise<void>;
+  account: AccountFlags;
+  // Loads the saved appearance and the account flags after sign-in, and
+  // resets both on the sign-in screens.
+  loadAccount: () => Promise<void>;
+  resetAccount: () => void;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -108,15 +116,25 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       ),
     [],
   );
-  const loadAppearance = useCallback(async () => {
+  const [account, setAccount] = useState<AccountFlags>(signedOutFlags);
+  const loadAccount = useCallback(async () => {
     if (!configured) return;
-    try {
-      const saved = await dataRequest<Preferences | null>("user_preferences");
-      setAppearance(saved ?? defaultAppearance);
-    } catch {
-      setAppearance(defaultAppearance);
-    }
+    const [saved, flags] = await Promise.allSettled([
+      dataRequest<Preferences | null>("user_preferences"),
+      fetch("/api/account", { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) throw new Error("Account details unavailable.");
+        return ((await response.json()) as { data: AccountFlags }).data;
+      }),
+    ]);
+    setAppearance(
+      saved.status === "fulfilled" && saved.value ? saved.value : defaultAppearance,
+    );
+    setAccount(flags.status === "fulfilled" ? flags.value : signedOutFlags);
   }, [configured, setAppearance]);
+  const resetAccount = useCallback(() => {
+    setAppearance(defaultAppearance);
+    setAccount(signedOutFlags);
+  }, [setAppearance]);
   useEffect(() => {
     document.body.classList.toggle(
       "density-comfortable",
@@ -152,7 +170,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       refresh,
       appearance,
       setAppearance,
-      loadAppearance,
+      account,
+      loadAccount,
+      resetAccount,
       createProject: async (input) => {
         if (configured) {
           const row = await dataRequest<ProjectRow>(
@@ -200,7 +220,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       refresh,
       appearance,
       setAppearance,
-      loadAppearance,
+      account,
+      loadAccount,
+      resetAccount,
     ],
   );
 
