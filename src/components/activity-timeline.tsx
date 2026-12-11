@@ -51,7 +51,7 @@ export function OverviewActivity({
                 <li key={item.id}>
                   <History size={14} className="muted mt-0.5 flex-none" aria-hidden="true" />
                   <div className="min-w-0">
-                    <strong className="truncate">
+                    <strong className="[overflow-wrap:anywhere]">
                       {item.href ? <ExternalLink href={item.href}>{item.title}</ExternalLink> : item.title}
                     </strong>
                     <p>

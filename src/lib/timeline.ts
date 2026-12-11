@@ -105,7 +105,7 @@ export function savedTimelineItems(records: SavedTimelineRecords): TimelineItem[
       source: "saved",
       title: log.title,
       date: log.occurred_on ?? log.created_at,
-      detail: log.occurred_on ? "Work day" : "Saved",
+      detail: log.occurred_on ? "Work day" : "Added",
       href: safeLink(log.source_url),
     });
   }
@@ -118,7 +118,7 @@ export function savedTimelineItems(records: SavedTimelineRecords): TimelineItem[
   for (const document of records.project_documents) {
     const kind = isVerificationNote(document) ? "verification" : isReviewNote(document) ? "review" : null;
     if (!kind) continue;
-    items.push({ id: `${kind}:${document.id}`, kind, source: "saved", title: document.title, date: document.created_at, detail: "Saved", href: null });
+    items.push({ id: `${kind}:${document.id}`, kind, source: "saved", title: document.title, date: document.created_at, detail: "Added", href: null });
   }
   return items;
 }
