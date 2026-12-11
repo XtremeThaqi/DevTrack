@@ -3,11 +3,19 @@
 import { useActionState, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
-import { Activity, ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  PlayCircle,
+} from "lucide-react";
 import {
   register,
   requestPasswordReset,
   signIn,
+  signInDemo,
   type AuthActionState,
 } from "@/app/auth/actions";
 
@@ -33,13 +41,31 @@ function SubmitButton({ label }: { label: string }) {
   );
 }
 
+function DemoButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      className="btn mt-3 min-h-10 w-full"
+      type="submit"
+      disabled={pending}
+      aria-describedby="demo-note"
+    >
+      <PlayCircle size={15} aria-hidden="true" />
+      {pending ? "Opening the demo…" : "Try the demo"}
+    </button>
+  );
+}
+
 export function AuthPanel({
   next = "/",
   message,
+  demoAvailable = false,
 }: {
   next?: string;
   message?: string;
+  demoAvailable?: boolean;
 }) {
+  const [demoState, demoAction] = useActionState(signInDemo, initial);
   const [mode, setMode] = useState<Mode>("sign-in");
   const [showPassword, setShowPassword] = useState(false);
   const [signInState, signInAction] = useActionState(signIn, initial);
@@ -196,6 +222,25 @@ export function AuthPanel({
           <p role="status" className="success mt-4 text-[11px]">
             {state.success}
           </p>
+        )}
+        {demoAvailable && (
+          <div className="mt-6 border-t border-hairline pt-5">
+            <form action={demoAction}>
+              <DemoButton />
+            </form>
+            <p
+              id="demo-note"
+              className="muted mt-2 text-[10.5px] leading-relaxed"
+            >
+              Opens a shared sample workspace without an account. Other visitors
+              see your changes, and the sample data resets every hour.
+            </p>
+            {demoState.error && (
+              <p role="alert" className="blocked mt-2 text-[11px]">
+                {demoState.error}
+              </p>
+            )}
+          </div>
         )}
         <p className="muted mt-6 flex items-center gap-1.5 text-[10px]">
           <LockKeyhole size={13} /> Authentication is handled by the configured

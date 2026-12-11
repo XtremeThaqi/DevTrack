@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getAppUrl, isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeInternalPath } from "@/lib/safe-path";
+import { demoAccount, demoCredentialMessage, isDemoEmail } from "@/lib/demo";
 
 export type AuthActionState = { error?: string; success?: string };
 const email = z.email().max(254);
@@ -29,6 +30,19 @@ export async function signIn(_state: AuthActionState, data: FormData): Promise<A
   redirect(safeInternalPath(data.get("next")));
 }
 
+// Signs into the shared demo account. The credentials stay on the server.
+export async function signInDemo(): Promise<AuthActionState> {
+  const missing = unavailable();
+  if (missing) return missing;
+  const demo = demoAccount();
+  if (!demo) return { error: "The demo is not available on this installation." };
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithPassword(demo);
+  if (error) return { error: "The demo could not be opened. Please try again later." };
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
 export async function register(_state: AuthActionState, data: FormData): Promise<AuthActionState> {
   const missing = unavailable();
   if (missing) return missing;
@@ -36,6 +50,7 @@ export async function register(_state: AuthActionState, data: FormData): Promise
     email: data.get("email"), password: data.get("password"),
   });
   if (!input.success) return { error: input.error.issues[0]?.message ?? "Invalid registration details." };
+  if (isDemoEmail(input.data.email)) return { error: "This address belongs to the shared demo. Use Try the demo instead." };
   let redirectUrl: string;
   try { redirectUrl = `${getAppUrl()}/auth/callback`; }
   catch { return { error: "Email redirects are not configured." }; }
@@ -53,6 +68,7 @@ export async function requestPasswordReset(_state: AuthActionState, data: FormDa
   if (missing) return missing;
   const input = email.safeParse(data.get("email"));
   if (!input.success) return { error: "Enter a valid email address." };
+  if (isDemoEmail(input.data)) return { error: demoCredentialMessage };
   let redirectUrl: string;
   try { redirectUrl = `${getAppUrl()}/auth/callback?next=/auth/update-password`; }
   catch { return { error: "Email redirects are not configured." }; }
@@ -70,6 +86,7 @@ export async function updatePassword(_state: AuthActionState, data: FormData): P
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Your recovery session expired. Request a new reset link." };
+  if (isDemoEmail(user.email)) return { error: demoCredentialMessage };
   const { error } = await supabase.auth.updateUser({ password: input.data });
   if (error) return { error: "Password update failed. Request a new reset link or try again." };
   return { success: "Password updated. You can return to DevTrack." };
