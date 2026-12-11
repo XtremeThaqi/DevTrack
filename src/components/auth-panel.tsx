@@ -124,68 +124,69 @@ export function AuthPanel({
             {message}
           </p>
         )}
-        <form
+        <div
           id="account-panel"
           role="tabpanel"
           aria-labelledby={`account-tab-${mode}`}
-          key={mode}
-          className="mt-5 grid gap-4"
-          action={action}
         >
-          <input type="hidden" name="next" value={next} />
-          <label className="field">
-            Email{" "}
-            <input
-              className="input"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              maxLength={254}
-              placeholder="you@example.com"
-            />
-          </label>
-          {mode !== "reset" && (
+          <form key={mode} className="mt-5 grid gap-4" action={action}>
+            <input type="hidden" name="next" value={next} />
             <label className="field">
-              Password{" "}
-              <span className="relative">
-                <input
-                  className="input !pr-12"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={
-                    mode === "register" ? "new-password" : "current-password"
-                  }
-                  required
-                  minLength={mode === "register" ? 12 : 1}
-                  maxLength={128}
-                  placeholder={
-                    mode === "register"
-                      ? "At least 12 characters"
-                      : "Your password"
-                  }
-                />
-                <button
-                  className="password-toggle"
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </span>
+              Email{" "}
+              <input
+                className="input"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                placeholder="you@example.com"
+              />
             </label>
-          )}
-          <SubmitButton
-            label={
-              mode === "sign-in"
-                ? "Sign in"
-                : mode === "register"
-                  ? "Create account"
-                  : "Send reset link"
-            }
-          />
-        </form>
+            {mode !== "reset" && (
+              <label className="field">
+                Password{" "}
+                <span className="relative">
+                  <input
+                    className="input !pr-12"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={
+                      mode === "register" ? "new-password" : "current-password"
+                    }
+                    required
+                    minLength={mode === "register" ? 12 : 1}
+                    maxLength={128}
+                    placeholder={
+                      mode === "register"
+                        ? "At least 12 characters"
+                        : "Your password"
+                    }
+                  />
+                  <button
+                    className="password-toggle"
+                    type="button"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </span>
+              </label>
+            )}
+            <SubmitButton
+              label={
+                mode === "sign-in"
+                  ? "Sign in"
+                  : mode === "register"
+                    ? "Create account"
+                    : "Send reset link"
+              }
+            />
+          </form>
+        </div>
         {state.error && (
           <p role="alert" className="blocked mt-4 text-[11px]">
             {state.error}
