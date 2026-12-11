@@ -17,11 +17,18 @@ test("renders factual home and labeled example projects", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Projects", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("BLINI Restaurant")).toBeVisible();
+  // Row actions repeat the project name for screen readers; match the heading.
+  await expect(
+    page.getByRole("heading", { name: "BLINI Restaurant" }),
+  ).toBeVisible();
   await expect(page.getByText("EXAMPLE").first()).toBeVisible();
   await page.getByPlaceholder("Search projects").fill("portfolio");
-  await expect(page.getByText("Personal Portfolio")).toBeVisible();
-  await expect(page.getByText("BLINI Restaurant")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Personal Portfolio" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "BLINI Restaurant" }),
+  ).toHaveCount(0);
 });
 
 test("board moves are keyboard accessible and explicitly session only", async ({
