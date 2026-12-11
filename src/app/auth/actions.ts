@@ -78,7 +78,9 @@ export async function updatePassword(_state: AuthActionState, data: FormData): P
 export async function signOut() {
   if (isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
-    await supabase.auth.signOut();
+    // "local" ends only this browser's session. The default ("global") would
+    // also sign the account out on every other device and browser.
+    await supabase.auth.signOut({ scope: "local" });
   }
   revalidatePath("/", "layout");
   redirect("/login");
