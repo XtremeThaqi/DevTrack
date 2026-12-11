@@ -47,6 +47,41 @@ The preview browser suite and mocked API tests cannot substitute for these live 
 - Supabase's security advisor reports leaked-password protection disabled. Supabase documents that feature as available on Pro and above; this organization is on Free. Performance advisor findings are informational: five project-owner foreign keys without covering indexes and seven unused indexes on the young database.
 - The private GitHub repository and Vercel project have not been created or deployed. Vercel project access for the current connector requires team authorization.
 
+### Verification checkpoint — 11 December 2026 (Phase 1)
+
+Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main`. The two test accounts live only in the ignored `.env.e2e.local`; no credentials or addresses are recorded here. **Result: one gate blocked (password reset), so DevTrack remains not cleared for deployment.**
+
+| Gate | Result |
+| --- | --- |
+| `npm run lint` | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` | Pass: 74 tests in 12 files (73 existing, plus 1 regression test added for the bug below) |
+| `npm run build` with the Supabase values present (`NODE_OPTIONS=--max-old-space-size=4096`) | Pass |
+| Live Playwright (`E2E_MODE=live`): `live`, `public-live`, `rls-live` | Pass: 4/4 |
+| Protected-route redirects: `/`, `/projects`, `/settings`, project pages, `/auth/update-password` go to `/login?next=…`; every data API returns 401 when signed out | Pass |
+| Sign-in: a wrong password shows an error; `?next=` is honoured; `//` external `next` stays internal; a signed-in visit to `/login` goes home | Pass |
+| Session renewal: an expired access token is refreshed by the proxy, and the page and API stay authenticated | Pass |
+| Sign-out: returns to `/login`, then the API returns 401 and routes redirect | Pass |
+| Projects: create (description, stack, status, dates), edit, pin, archive, restore, with every other field preserved | Pass (after the fix below) |
+| Tasks: create, edit, move to Verified (sets `completed_at`), delete | Pass |
+| Milestones: create, complete, edit, delete; Overview shows 1/1 | Pass |
+| Development notes: create with date and evidence state, edit, delete | Pass |
+| Documents (architecture and review note): create, edit, delete | Pass |
+| Reports: create, edit, delete; Markdown export filename and content are exact | Pass |
+| Preferences: display name, density, time zone, reduce motion save and survive a reload | Pass |
+| Dashboard and project counts match the saved records | Pass |
+| Persistence after a reload and in a fresh signed-in browser session | Pass |
+| Account B against account A's data: project page shows "Page unavailable"; project list excludes it; GET of all five project resources → 404; PATCH/DELETE of the project, task, milestone, note, document and report → 404; POST of a task into A's project → 404; A's records unchanged afterwards | Pass |
+| Password reset email and password update | **Blocked**: both test accounts use `example.com` addresses. Supabase Auth rejects recovery for them (`400 email_address_invalid`), so no email is sent; the app shows its generic failure message. Re-run with accounts on real inboxes. |
+
+Bug found and fixed: partial updates reset fields the client did not send (commit `e945a0a`). Under Zod 4, `.partial()` still applies `.default()` values. As a result, pinning, archiving or restoring a project cleared its description, stack, status, dates and pin. Editing a project unpinned it. Moving a task cleared its description, sort order and due date. Completing a milestone cleared its description and target date. Partial validation now keeps only the keys that were sent. A unit test and a live Playwright assertion cover this, and the live assertion fails without the fix.
+
+Observation: sign-out calls Supabase `signOut()` with its default global scope, so signing out in one browser ends every session of that account. Confirm this is intended.
+
+Not covered in Phase 1:
+- Registration confirmation for new accounts (the existing test accounts were already confirmed).
+- The responsive and accessibility review in account-backed mode, beyond the login checks in `public-live`.
+
 ## 4. Private GitHub repository
 
 The local Git history already exists. If automatic creation remains unavailable, create `DevTrack` under `XtremeThaqi` at GitHub → New repository, select **Private**, and leave the README, `.gitignore`, and license initialization options unchecked. Then, from this directory:
