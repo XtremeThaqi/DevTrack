@@ -141,7 +141,10 @@ test("saved work survives sessions and is isolated between accounts", async ({
       .getByRole("textbox", { name: "Title" })
       .fill(`Milestone ${marker}`);
     await milestoneDialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(`Milestone ${marker}`)).toBeVisible();
+    // Row actions repeat the title for screen readers, so match by role.
+    await expect(
+      page.getByRole("button", { name: `Mark complete Milestone ${marker}` }),
+    ).toBeVisible();
 
     for (const [section, button, dialog, title] of [
       ["Development Days", "New note", "New development note", `Day ${marker}`],
@@ -160,7 +163,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
       const editor = page.getByRole("dialog", { name: dialog });
       await editor.getByRole("textbox", { name: "Title" }).fill(title);
       await editor.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText(title)).toBeVisible();
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
 
     await page
