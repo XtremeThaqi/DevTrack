@@ -91,6 +91,11 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await page
       .getByRole("combobox", { name: "Filter projects" })
       .selectOption("all");
+    // Pin, edit, archive and restore are partial updates: none may reset the rest.
+    await expect(row).toContainText("Saved QA project");
+    await expect(
+      row.getByRole("button", { name: `Unpin ${projectName}` }),
+    ).toBeVisible();
     await row.getByRole("link", { name: "Open" }).click();
     projectId = new URL(page.url()).pathname.split("/")[2];
     expect(projectId).toMatch(/^[0-9a-f-]{36}$/);

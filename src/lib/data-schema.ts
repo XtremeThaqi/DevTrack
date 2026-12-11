@@ -116,5 +116,16 @@ export function validateRecord(
   partial = false,
 ) {
   const schema = resourceSchemas[resource] as z.ZodObject<z.ZodRawShape>;
-  return (partial ? schema.partial() : schema).safeParse(input);
+  if (!partial) return schema.safeParse(input);
+  const parsed = schema.partial().safeParse(input);
+  if (!parsed.success) return parsed;
+  // Zod 4 still fills .default() values inside .partial(). An update must only
+  // touch the fields the client sent, or it would reset the rest of the row.
+  const sent = input as Record<string, unknown>;
+  return {
+    ...parsed,
+    data: Object.fromEntries(
+      Object.entries(parsed.data).filter(([key]) => Object.hasOwn(sent, key)),
+    ),
+  };
 }

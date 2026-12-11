@@ -32,6 +32,19 @@ describe("server mutation validation", () => {
     expect(validateRecord("tasks", { column_name: "Invented" }, true).success).toBe(false);
   });
 
+  it("leaves fields out of a partial update unless the client sent them", () => {
+    const archived = validateRecord("projects", { archived_at: "2026-12-11T10:00:00.000Z" }, true);
+    expect(archived.success && archived.data).toEqual({ archived_at: "2026-12-11T10:00:00.000Z" });
+    const pinned = validateRecord("projects", { pinned: true }, true);
+    expect(pinned.success && pinned.data).toEqual({ pinned: true });
+    const moved = validateRecord("tasks", { column_name: "Verified", completed_at: null }, true);
+    expect(moved.success && moved.data).toEqual({ column_name: "Verified", completed_at: null });
+    const completed = validateRecord("milestones", { completed_at: "2026-12-11T10:00:00.000Z" }, true);
+    expect(completed.success && completed.data).toEqual({ completed_at: "2026-12-11T10:00:00.000Z" });
+    const cleared = validateRecord("projects", { repository_url: "" }, true);
+    expect(cleared.success && cleared.data).toEqual({ repository_url: null });
+  });
+
   it("rejects cross-project IDs that are not UUIDs", () => {
     expect(validateRecord("tasks", { project_id: "sofra", title: "Review" }).success).toBe(false);
     expect(validateRecord("milestones", { project_id: "sofra", title: "Review" }).success).toBe(false);
