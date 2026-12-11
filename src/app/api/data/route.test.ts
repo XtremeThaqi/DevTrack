@@ -41,6 +41,13 @@ describe("data API access boundary", () => {
     expect((await GET(request("GET"), context("auth.users"))).status).toBe(404);
     expect((await POST(request("POST", { name: "Test", user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }), context("projects"))).status).toBe(400);
   });
+  it("explains a rejected update instead of a generic error", async () => {
+    auth.user = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+    const response = await PATCH(request("PATCH", { time_zone: "Not/AZone" }), context("user_preferences"));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Enter a valid time zone, such as Europe/Pristina." });
+    expect((await PATCH(request("PATCH", {}), context("user_preferences"))).status).toBe(400);
+  });
   it("requires an owned project for child records", async () => {
     auth.user = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
     const response = await POST(request("POST", { project_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Private task" }), context("tasks"));

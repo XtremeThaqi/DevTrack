@@ -141,8 +141,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     return fail("Invalid JSON.", 400);
   }
   const parsed = validateRecord(resource, body, true);
-  if (!parsed.success || !Object.keys(parsed.data).length)
-    return fail("Invalid update.", 400);
+  if (!parsed.success)
+    return fail(parsed.error.issues[0]?.message ?? "Invalid update.", 400);
+  if (!Object.keys(parsed.data).length) return fail("Invalid update.", 400);
   const input = parsed.data;
   if (
     projectResources.includes(resource) &&

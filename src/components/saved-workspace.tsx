@@ -926,6 +926,7 @@ export function SavedWorkspace({
         <form
           className="modal-content form-grid"
           onSubmit={(event) => void save(event)}
+          onInput={() => setFormError("")}
         >
           <label className="field form-wide">
             Title{" "}
