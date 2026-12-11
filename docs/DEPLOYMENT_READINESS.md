@@ -82,6 +82,33 @@ Not covered in Phase 1:
 - Registration confirmation for new accounts (the existing test accounts were already confirmed).
 - The responsive and accessibility review in account-backed mode, beyond the login checks in `public-live`.
 
+### Verification checkpoint — 11 December 2026 (Phase 1, signed-in review)
+
+Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` after merging `feat/overview-timeline` (Activity timeline on project Overview) and `d8ac5d5` (sign-out uses scope `local`, which resolves the global sign-out observation above). No credentials or addresses are recorded here. **Result: the password reset gate is still open, so DevTrack remains not cleared for deployment.**
+
+| Gate | Result |
+| --- | --- |
+| `npm run lint` | Pass |
+| `npm run typecheck` | Pass |
+| `npm test` | Pass: 90 tests in 14 files |
+| `npm run build` with the Supabase values present | Pass |
+| Live Playwright (`E2E_MODE=live`): `live`, `public-live`, `rls-live` | Pass: 4/4 |
+| Preview Playwright (build without Supabase values): desktop, tablet, mobile | Pass: 15/15 |
+| Signed-in review, desktop 1280px, tablet 768px and mobile 375px: Home, Projects, Settings, update password, not found, and every project section, including the Activity timeline; the mobile navigation drawer; the sign-in page | Pass after the fixes below: axe WCAG 2.1 A/AA plus best practice (including contrast) reports no violations; no horizontal page overflow; every focusable element has a visible focus style and a name |
+| Reduced motion: OS setting emulated, and the saved "Reduce nonessential motion" preference | Pass after the fix below |
+| Form errors: blank project name, `http://` repository link, blank task title, unknown time zone, short new password | Pass after the fixes below: each shows a specific message inside the open form |
+| Password reset email and password update | **Open**: `.env.e2e.local` still holds the two `example.com` accounts, which Supabase Auth refuses to send recovery mail to. Re-run `tmp/reset.mjs` once the file holds the confirmed accounts with real inboxes. |
+
+Fixed during the review, one commit each:
+- Form errors: a blank project name did nothing, and server errors appeared behind the open project modal. Errors now show inside the form and clear on the next edit. Validation messages are plain ("Enter a project name.") instead of Zod defaults. An unknown time zone was saved; it is now rejected with a specific message. `Europe/Pristina` (the default, not an IANA name) is still accepted.
+- Activity timeline: titles were cut to one line, so most task titles were unreadable on a phone; they now wrap. "Saved · Saved" now reads "Saved · Added".
+- Narrow screens: note, document and report rows squeezed their content beside full-height buttons; actions now stack below the content under 500px. Milestone dates no longer break mid-date, and the Overview's right-hand panels line up with the left ones.
+- Screen-reader names: Edit, Delete, Markdown, Open and Archive buttons now include the record's title. The milestone toggle says it reopens a completed milestone, and the evidence link says it opens a new tab.
+- Landmarks: the desktop top bar is a `header`; the sign-in tab panel role moved off the `form`.
+- Mobile navigation: the drawer no longer shows the desktop-only Collapse control, and Sign out has an icon.
+- Task board on phones: the saved board now has the "Jump to board column" links that the preview board already had.
+- Preferences: saved density and "Reduce nonessential motion" applied only while Settings was open. They now apply on every page, Framer Motion included, and reset on the sign-in screens.
+
 ## 4. Private GitHub repository
 
 The local Git history already exists. If automatic creation remains unavailable, create `DevTrack` under `XtremeThaqi` at GitHub → New repository, select **Private**, and leave the README, `.gitignore`, and license initialization options unchecked. Then, from this directory:
