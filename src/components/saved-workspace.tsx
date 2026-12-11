@@ -488,7 +488,7 @@ export function SavedWorkspace({
                       <div className="detail-row" key={item.id}>
                         <span>
                           {item.title}
-                          <small className="muted ml-2">
+                          <small className="muted ml-2 whitespace-nowrap">
                             {item.target_date ?? "No target"}
                           </small>
                         </span>
@@ -676,7 +676,7 @@ export function SavedWorkspace({
                       )}
                       {item.source_url && (
                         <a
-                          className="inline-link"
+                          className="inline-link ml-2"
                           href={item.source_url}
                           target="_blank"
                           rel="noreferrer"
