@@ -24,7 +24,7 @@ import { runExclusive } from "@/lib/run-exclusive";
 import { formatDeadline, projectHref } from "@/lib/utils";
 import { isArchitectureDocument, isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
 import { CiRuns } from "./ci-runs";
-import { GitHubActivity } from "./github-activity";
+import { OverviewActivity } from "./activity-timeline";
 import {
   EmptyState,
   EvidenceTag,
@@ -545,7 +545,7 @@ export function SavedWorkspace({
                   </p>
                 </Panel>
               </div>
-              <GitHubActivity projectId={project.id} />
+              <OverviewActivity projectId={project.id} saved={data} savedError={error} />
             </>
           )}
           {section === "board" && (
