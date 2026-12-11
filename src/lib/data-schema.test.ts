@@ -70,4 +70,19 @@ describe("server mutation validation", () => {
     expect(validateRecord("user_preferences", { density: "compact", reduce_motion: true, time_zone: "Europe/Pristina" }).success).toBe(true);
     expect(validateRecord("profiles", { display_name: "A", role: "admin" }).success).toBe(false);
   });
+
+  it("explains validation failures in plain words", () => {
+    const message = (resource: Parameters<typeof validateRecord>[0], input: unknown, partial = false) => {
+      const parsed = validateRecord(resource, input, partial);
+      return parsed.success ? null : parsed.error.issues[0]?.message;
+    };
+    expect(message("projects", { name: "   " })).toBe("Enter a project name.");
+    expect(message("projects", { name: "A", repository_url: "http://example.com/repo" })).toBe("Enter a full link that starts with https://.");
+    expect(message("tasks", { project_id: projectId, title: "  " })).toBe("Enter a title.");
+    expect(message("saved_reports", { project_id: projectId, title: "R", body_markdown: " \n " })).toBe("Write the report before saving.");
+    expect(message("user_preferences", { time_zone: "Not/AZone" }, true)).toBe("Enter a valid time zone, such as Europe/Pristina.");
+    expect(validateRecord("user_preferences", { time_zone: "UTC" }, true).success).toBe(true);
+    const report = validateRecord("saved_reports", { project_id: projectId, title: "R", body_markdown: "# Week\n" });
+    expect(report.success && report.data.body_markdown).toBe("# Week\n");
+  });
 });

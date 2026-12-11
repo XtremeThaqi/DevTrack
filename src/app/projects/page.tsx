@@ -23,7 +23,8 @@ export default function ProjectsPage() {
   const [confirm, setConfirm] = useState<Project | null>(null);
   const [message, setMessage] = useState("");
   const [mutationError, setMutationError] = useState("");
-  const closeForm = useCallback(() => setEditing(null), []);
+  const [formError, setFormError] = useState("");
+  const closeForm = useCallback(() => { setEditing(null); setFormError(""); }, []);
   const closeConfirm = useCallback(() => setConfirm(null), []);
   const filterOptions = projectFilterOptions(projects, configured);
   const syncNote = projectsSyncNote(projects, configured, useGitHubSyncOutcomes());
@@ -37,7 +38,8 @@ export default function ProjectsPage() {
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.name.trim()) return;
+    setFormError("");
+    if (!form.name.trim()) { setFormError("Enter a project name."); return; }
     setMutationError("");
     const input = { ...form, name: form.name.trim() };
     try {
@@ -45,7 +47,7 @@ export default function ProjectsPage() {
       else if (editing) await updateProject(editing.id, { ...input, sessionEdited: true });
       setEditing(null);
       setMessage(configured ? "Project saved." : "Updated for this session only. Reloading clears the change.");
-    } catch (cause) { setMutationError(cause instanceof Error ? cause.message : "Could not save project."); }
+    } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Could not save project."); }
   };
   const toggleArchive = async () => {
     if (!confirm) return;
@@ -69,10 +71,11 @@ export default function ProjectsPage() {
         <label className="field form-wide">Description <textarea className="textarea" rows={2} maxLength={300} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
         <label className="field">Technology stack <input className="input" value={form.stack} onChange={(event) => setForm({ ...form, stack: event.target.value })} /></label>
         <label className="field">Status <select className="select" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as ProjectStatus })}><option>Unspecified</option><option>Active</option><option>Paused</option><option>Completed</option></select></label>
-        <label className="field form-wide">Repository URL <input className="input" type="url" placeholder="https://github.com/owner/repo" value={form.repository} onChange={(event) => setForm({ ...form, repository: event.target.value })} /></label>
+        <label className="field form-wide">Repository URL <input className="input" type="url" pattern="https://.*" title="A link that starts with https://" placeholder="https://github.com/owner/repo" value={form.repository} onChange={(event) => setForm({ ...form, repository: event.target.value })} /></label>
         <label className="field">Start date <input className="input" type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} /></label>
         <label className="field">Deadline <input className="input" type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} /></label>
         <div className="form-actions"><button type="button" className="btn" onClick={closeForm}>Cancel</button><button type="submit" className="btn btn-primary">{configured ? "Save project" : "Apply for session"}</button></div>
+        {formError && <p role="alert" className="blocked form-wide text-[11px]">{formError}</p>}
       </form>
     </Modal>
     <Modal open={confirm !== null} title={confirm?.archived ? "Restore project?" : "Archive project?"} description={configured ? "This changes the saved project directory." : "The directory changes for this session only. The repository and source data are unaffected."} onClose={closeConfirm}><div className="modal-content"><p className="secondary text-[12px]">{confirm?.name}</p><div className="form-actions mt-5"><button className="btn" onClick={closeConfirm}>Cancel</button><button className="btn btn-danger" onClick={() => void toggleArchive()}>{confirm?.archived ? <RotateCcw size={14} /> : null}{confirm?.archived ? "Restore" : "Archive"}</button></div></div></Modal>

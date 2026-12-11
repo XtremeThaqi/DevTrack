@@ -2,9 +2,20 @@ import { z } from "zod";
 import { verificationKeyPattern } from "./verification";
 
 const id = z.uuid();
-const title = z.string().trim().min(1).max(160);
+const title = z
+  .string()
+  .trim()
+  .min(1, "Enter a title.")
+  .max(160, "Keep the title to 160 characters or fewer.");
+const httpsUrl = "Enter a full link that starts with https://.";
 const optionalUrl = z
-  .union([z.url().startsWith("https://").max(500), z.literal("")])
+  .union([
+    z
+      .url(httpsUrl)
+      .startsWith("https://", httpsUrl)
+      .max(500, "Keep the link to 500 characters or fewer."),
+    z.literal(""),
+  ])
   .nullable()
   .transform((value) => value || null);
 const optionalDate = z
@@ -16,10 +27,30 @@ const optionalDateTime = z
   .nullable()
   .transform((value) => value || null);
 
+// The app and database default. It is not an IANA name (Kosovo uses
+// Europe/Belgrade), so the runtime would reject it; existing rows keep it.
+const timeZoneAliases = new Set(["Europe/Pristina"]);
+
+// True for time zone names the runtime knows, such as "Europe/Belgrade" or "UTC".
+export function isTimeZone(value: string) {
+  if (!value) return false;
+  if (timeZoneAliases.has(value)) return true;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const resourceSchemas = {
   projects: z
     .object({
-      name: z.string().trim().min(1).max(80),
+      name: z
+        .string()
+        .trim()
+        .min(1, "Enter a project name.")
+        .max(80, "Keep the project name to 80 characters or fewer."),
       description: z.string().max(300).default(""),
       stack: z.string().max(200).default(""),
       repository_url: optionalUrl.default(null),
@@ -81,7 +112,10 @@ export const resourceSchemas = {
     .object({
       project_id: id,
       title,
-      body_markdown: z.string().min(1).max(100000),
+      body_markdown: z
+        .string()
+        .max(100000)
+        .refine((value) => value.trim().length > 0, "Write the report before saving."),
       source_note: z
         .string()
         .max(300)
@@ -93,7 +127,11 @@ export const resourceSchemas = {
     .object({
       density: z.enum(["compact", "comfortable"]),
       reduce_motion: z.boolean(),
-      time_zone: z.string().min(1).max(64),
+      time_zone: z
+        .string()
+        .trim()
+        .max(64)
+        .refine(isTimeZone, "Enter a valid time zone, such as Europe/Pristina."),
     })
     .strict(),
 } as const;
