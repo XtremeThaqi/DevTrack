@@ -69,10 +69,15 @@ test("responsive navigation and focus stay usable", async ({
     ).toBeVisible();
     await page.getByRole("button", { name: "Close navigation" }).last().click();
   } else {
-    await page.keyboard.press("Control+k");
-    await expect(
-      page.getByRole("dialog", { name: "Go to a screen" }),
-    ).toBeVisible();
+    // The shortcut listener is attached once React has hydrated the page,
+    // which can be after the load event; a press before that is lost.
+    // Retry the shortcut until the dialog opens.
+    await expect(async () => {
+      await page.keyboard.press("Control+k");
+      await expect(
+        page.getByRole("dialog", { name: "Go to a screen" }),
+      ).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("dialog", { name: "Go to a screen" }),
