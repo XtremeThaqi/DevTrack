@@ -32,12 +32,13 @@
 
 ## Sample data and the hourly reset
 
-Migration `202612110006_demo_workspace_reset.sql` adds `private.reset_demo_workspace()` and a `pg_cron` job, `devtrack-demo-reset`, that runs it every hour on the hour (UTC). In one transaction, the function:
+Migration `202612110006_demo_workspace_reset.sql` adds `private.reset_demo_workspace()` and a `pg_cron` job, `devtrack-demo-reset`, that runs it every hour on the hour (UTC). `202612110007_demo_reset_times_and_sessions.sql` replaces the function with the current version. In one transaction, the function:
 
 1. Finds exactly one account in `private.locked_accounts` with reason `public demo` and a `devtrack.example` address. If there is none, or more than one, it stops before touching any row.
-2. Deletes that account's projects. Their tasks, milestones, notes, documents and reports go with them, and nothing owned by any other account is touched.
-3. Resets the demo's display name ("Demo visitor") and preferences.
-4. Inserts four sample projects: Trailhead, Ledger Lite, Pocket Recipes and Portfolio refresh. They come with tasks in every board column, milestones, development notes, architecture, API, review and verification documents, and two reports. Dates are relative to the time of the run, so the Activity timeline always looks recent.
+2. Signs out demo sessions idle for more than 24 hours. It deletes the demo's own rows in `auth.sessions` whose last activity (creation, update, refresh or newest refresh token) is older than that. Their refresh tokens go with them, as do demo refresh tokens without a session that are just as old. Active visitors are not signed out, and no other account's sessions are touched.
+3. Deletes that account's projects. Their tasks, milestones, notes, documents and reports go with them, and nothing owned by any other account is touched.
+4. Resets the demo's display name ("Demo visitor") and preferences.
+5. Inserts four sample projects: Trailhead, Ledger Lite, Pocket Recipes and Portfolio refresh. They come with tasks in every board column, milestones, development notes, architecture, API, review and verification documents, and two reports. Days are counted back from the run, so the Activity timeline always looks recent. Each record has its own working-hours time (Kosovo time). The newest sample day is today once it is past 18:30 there, otherwise yesterday, so nothing is dated in the future. Trailhead is pinned, so it is the project the sidebar opens first.
 
 Running it twice gives the same result. Only the database owner can call it; `anon` and `authenticated` cannot.
 
