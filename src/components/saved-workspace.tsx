@@ -591,7 +591,14 @@ export function SavedWorkspace({
                   </a>
                 ))}
               </nav>
-              <div className="kanban-scroll">
+              {/* Focusable so keyboard users can scroll the columns sideways,
+                  even when the board has no cards to tab to. */}
+              <div
+                className="kanban-scroll"
+                role="region"
+                aria-label="Task board columns"
+                tabIndex={0}
+              >
                 <div className="kanban">
                   {boardColumns.map((column, index) => (
                     <section
