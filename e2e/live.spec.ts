@@ -398,3 +398,48 @@ test("pages show placeholders, never empty states, while saved data loads", asyn
     await page.request.delete(`/api/data/projects?id=${projectId}`);
   }
 });
+
+test("a project created while the list is still loading stays listed", async ({
+  page,
+}) => {
+  const projectName = `DevTrack QA early ${crypto.randomUUID().slice(0, 8)}`;
+  await signIn(page, accountA);
+  await page.waitForLoadState("networkidle");
+  // The first project-list request on /projects is answered by the server
+  // straight away, before the project exists, but reaches the page only
+  // after the project has been created.
+  let armed = true;
+  await page.route("**/api/data/projects*", async (route) => {
+    if (!armed || route.request().method() !== "GET") return route.fallback();
+    armed = false;
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.fulfill({ response }).catch(() => {});
+  });
+  try {
+    await page.goto("/projects");
+    await page.getByRole("button", { name: "New project" }).click();
+    const form = page.getByRole("dialog", { name: "New project" });
+    await form.getByRole("textbox", { name: "Project name" }).fill(projectName);
+    await form.getByRole("button", { name: "Save project" }).click();
+    await expect(form).toBeHidden();
+    expect(armed).toBe(false);
+    await expect(
+      page.getByRole("heading", { name: projectName }),
+    ).toBeVisible({ timeout: 15_000 });
+    // Still there once every pending request has settled.
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole("heading", { name: projectName })).toBeVisible();
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const listed = await page.request
+      .get("/api/data/projects")
+      .then((response) => response.json())
+      .catch(() => ({ data: [] }));
+    for (const project of (listed.data ?? []) as { id: string; name: string }[])
+      if (project.name === projectName)
+        expect
+          .soft((await page.request.delete(`/api/data/projects?id=${project.id}`)).status())
+          .toBe(200);
+  }
+});

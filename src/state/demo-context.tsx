@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -142,10 +143,17 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         .catch(() => setAccount(signedOutFlags)),
     ]);
   }, [configured, setAppearance]);
+  // Numbers each project-list request. Only the newest one's answer is used,
+  // so a slow, older response can't replace newer data, and an answer that
+  // arrives after sign-out is dropped.
+  const listRequest = useRef(0);
+  const listPending = useRef(false);
   const resetAccount = useCallback(() => {
     setAppearance(defaultAppearance);
     setAccount(signedOutFlags);
     if (!configured) return;
+    listRequest.current += 1;
+    listPending.current = false;
     setProjects([]);
     setError("");
     setStatus("idle");
@@ -161,18 +169,25 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   // already shown stays on screen while it is fetched again.
   const refresh = useCallback(async () => {
     if (!configured) return;
+    const request = ++listRequest.current;
+    listPending.current = true;
     setStatus((current) => (current === "ready" ? current : "loading"));
     setError("");
     try {
-      setProjects((await listAll<ProjectRow>("projects")).map(fromRow));
+      const rows = await listAll<ProjectRow>("projects");
+      if (request !== listRequest.current) return;
+      setProjects(rows.map(fromRow));
       setStatus("ready");
     } catch (cause) {
+      if (request !== listRequest.current) return;
       setError(
         cause instanceof Error
           ? cause.message
           : "Projects could not be loaded.",
       );
       setStatus("error");
+    } finally {
+      if (request === listRequest.current) listPending.current = false;
     }
   }, [configured]);
   const value = useMemo<DemoContextValue>(
@@ -195,6 +210,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
             toRow(input),
           );
           setProjects((current) => [...current, fromRow(row)]);
+          // A list requested before this create won't include it: fetch it
+          // again, which also makes the older answer be ignored.
+          if (listPending.current) void refresh();
           return row.id;
         }
         const id = `session-${crypto.randomUUID()}`;
@@ -217,6 +235,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
               project.id === id ? fromRow(row) : project,
             ),
           );
+          if (listPending.current) void refresh();
           return;
         }
         setProjects((current) =>
