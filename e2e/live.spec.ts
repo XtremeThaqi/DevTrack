@@ -57,7 +57,18 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await page.getByRole("button", { name: "New project" }).click();
     const form = page.getByRole("dialog", { name: "New project" });
     await form.getByRole("textbox", { name: "Project name" }).fill(projectName);
+    // Record the id from the create response, so cleanup can delete the
+    // project however early a later step fails.
+    const createResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/data/projects" &&
+        response.request().method() === "POST",
+    );
     await form.getByRole("button", { name: "Save project" }).click();
+    const created = await createResponse;
+    expect(created.status()).toBe(201);
+    projectId = (await created.json()).data.id as string;
+    expect(projectId).toMatch(/^[0-9a-f-]{36}$/);
     const row = page
       .locator("article.project-row")
       .filter({ hasText: projectName });
@@ -99,8 +110,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
       row.getByRole("button", { name: `Unpin ${projectName}` }),
     ).toBeVisible();
     await row.getByRole("link", { name: "Open" }).click();
-    projectId = new URL(page.url()).pathname.split("/")[2];
-    expect(projectId).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(`/projects/${projectId}`);
 
     await page
       .getByRole("navigation", { name: "Project sections" })
@@ -280,8 +290,19 @@ test("saved work survives sessions and is isolated between accounts", async ({
       await second.close();
     }
   } finally {
-    if (projectId)
-      await page.request.delete(`/api/data/projects?id=${projectId}`);
+    // Delete by id, and also any project left with this run's name (in case
+    // the create response was never read), so a failed run leaves nothing.
+    const leftovers = new Set(projectId ? [projectId] : []);
+    const listed = await page.request
+      .get("/api/data/projects")
+      .then((response) => response.json())
+      .catch(() => ({ data: [] }));
+    for (const project of (listed.data ?? []) as { id: string; name: string }[])
+      if (project.name === projectName) leftovers.add(project.id);
+    for (const id of leftovers) {
+      const deleted = await page.request.delete(`/api/data/projects?id=${id}`);
+      expect.soft(deleted.status(), `cleanup of ${projectName}`).toBe(200);
+    }
     if (displayNameChanged)
       await page.request.patch("/api/data/profiles", {
         data: { display_name: originalDisplayName },
