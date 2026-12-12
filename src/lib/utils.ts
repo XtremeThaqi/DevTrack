@@ -86,3 +86,27 @@ Source: supplied project snapshot; no live GitHub connection.
 - Live repository, PR and CI state; review outcome; endpoint inventory; file inventory; historical trends; task totals.
 `;
 }
+
+// Today's date in the viewer's time zone, as YYYY-MM-DD.
+export function localDateKey(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// Deadlines still ahead (today counts), soonest first. Archived and
+// Completed projects are left out.
+export function upcomingDeadlines(projects: Project[], today: string): Project[] {
+  return projects
+    .filter((project) => !project.archived && project.status !== "Completed" && project.deadline && project.deadline >= today)
+    .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
+}
+
+// The project the sidebar opens before one has been chosen: the pinned
+// project, else the most recently updated one. Archived projects are skipped;
+// with several pinned, the most recently updated pinned project wins.
+export function defaultProject(projects: Project[]): Project | undefined {
+  const time = (project: Project) => Date.parse(project.updatedAt ?? "") || 0;
+  const current = projects.filter((project) => !project.archived);
+  const newest = (list: Project[]) => list.reduce<Project | undefined>((best, project) => (!best || time(project) > time(best) ? project : best), undefined);
+  return newest(current.filter((project) => project.pinned)) ?? newest(current);
+}

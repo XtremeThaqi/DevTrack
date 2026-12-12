@@ -13,6 +13,7 @@ import { Architecture } from "./sofra-architecture";
 import { TestsCi } from "./sofra-tests";
 import { MentorReports } from "./sofra-reports";
 import { SavedWorkspace } from "./saved-workspace";
+import { ProjectSkeleton } from "./workspace-skeleton";
 
 const sections = [
   { key: "overview", label: "Overview", slug: "" },
@@ -29,10 +30,11 @@ export function ProjectRoute({ projectId, section, extraSegments }: {
   const { projects, configured, loading, error, refresh } = useDemo();
   const project = projects.find((item) => item.id === projectId);
   const selected = sections.find((item) => item.key === section);
-  if (loading) return <p role="status">Loading project…</p>;
+  if (loading) return <ProjectSkeleton section={section} />;
   if (error) return <div role="alert" className="blocked">{error} <button className="btn" onClick={() => void refresh()}>Retry</button></div>;
   if (!project || !selected || extraSegments.length) return <div><PageHeading eyebrow="DevTrack / Project" title="Page unavailable" description="This project or section does not exist in your workspace." /><Link className="btn" href="/projects"><ArrowLeft size={14} /> Back to projects</Link></div>;
-  if (configured) return <SavedWorkspace project={project} section={section} sections={sections} />;
+  // Keyed so another project starts from placeholders, not this one's records.
+  if (configured) return <SavedWorkspace key={project.id} project={project} section={section} sections={sections} />;
   if (project.id === "sofra") {
     return <>
       <SnapshotNotice />

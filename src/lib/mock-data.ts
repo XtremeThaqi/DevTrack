@@ -14,6 +14,8 @@ export interface Project {
   pinned: boolean;
   archived: boolean;
   sessionEdited?: boolean;
+  // ISO time of the last saved change; only for saved projects.
+  updatedAt?: string;
 }
 
 export const seedProjects: Project[] = [

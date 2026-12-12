@@ -8,8 +8,8 @@ import type { LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
 import { useDemo } from "@/state/demo-context";
 import { githubSyncLabel, useGitHubSync } from "@/lib/github-sync";
-import { projectHref } from "@/lib/utils";
-import { Modal } from "./ui";
+import { defaultProject, projectHref } from "@/lib/utils";
+import { Modal, Skeleton } from "./ui";
 import { signOut } from "@/app/auth/actions";
 
 const globalNav: { label: string; href: string; icon: LucideIcon }[] = [
@@ -36,7 +36,7 @@ function NavLink({ href, icon: Icon, label, active, onClick, collapsed }: {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { projects, configured, appearance, account, loadAccount, resetAccount, refresh } = useDemo();
+  const { projects, configured, loading, appearance, account, loadAccount, resetAccount, refresh } = useDemo();
   const prefersReduced = useReducedMotion() || appearance.reduce_motion;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -47,23 +47,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileNavRef = useRef<HTMLElement>(null);
   const routeProjectId = pathname.match(/^\/projects\/([^/]+)/)?.[1];
-  const currentProject = projects.find((project) => project.id === routeProjectId) ?? projects[0];
+  const isLogin = pathname === "/login" || pathname.startsWith("/auth/");
+  // The sidebar follows the open project, then the last one opened in this
+  // visit, then the pinned (or most recently updated) project.
+  const [lastProjectId, setLastProjectId] = useState<string | null>(null);
+  const chosenId = isLogin ? null : routeProjectId ?? lastProjectId;
+  if (chosenId !== lastProjectId && (isLogin || routeProjectId)) setLastProjectId(chosenId);
+  const findCurrent = (id: string | null | undefined) => projects.find((project) => project.id === id && (id === routeProjectId || !project.archived));
+  const currentProject = findCurrent(chosenId) ?? (configured ? defaultProject(projects) : findCurrent("sofra") ?? projects[0]);
   const sync = useGitHubSync(currentProject?.id);
   const syncLabel = githubSyncLabel({ configured, repositoryUrl: currentProject?.repository, sync });
-  const isLogin = pathname === "/login" || pathname.startsWith("/auth/");
   const closeMenus = useCallback(() => { setMobileOpen(false); setSwitcherOpen(false); }, []);
-  // Load the saved appearance once per signed-in visit (the shell outlives sign-in).
-  // On the sign-in screens, drop the previous account's settings.
-  // Signing in moves from /login to the app without a page load, so the
-  // project list loaded (and refused) on /login must be fetched again.
-  const wasLogin = useRef(isLogin);
+  // The shell outlives sign-in. Each signed-in visit (the first page load, or
+  // arriving from the sign-in screens) loads the saved appearance, account
+  // flags and project list; the sign-in screens drop the previous account's.
   useEffect(() => {
     if (isLogin) resetAccount();
     else {
       void loadAccount();
-      if (wasLogin.current) void refresh();
+      void refresh();
     }
-    wasLogin.current = isLogin;
   }, [isLogin, loadAccount, resetAccount, refresh]);
 
   useEffect(() => {
@@ -96,8 +99,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (isLogin) return <main className="login-route">{children}</main>;
   // The preview's populated project is "sofra"; with an account, project links
-  // follow the open or first saved project, and are hidden when there is none.
-  const activeProject = routeProjectId ?? (configured ? currentProject?.id : "sofra");
+  // follow the current project, and are hidden when there is none.
+  const activeProject = routeProjectId ?? currentProject?.id;
   const commands = [
     ...globalNav.map((item) => ({ label: item.label, href: item.href, group: "Global" })),
     ...(activeProject ? projectNav.map((item) => ({ label: item.label, href: projectHref(activeProject, item.segment), group: "Workspace" })) : []),
@@ -111,7 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav aria-label="Global navigation">{globalNav.map((item) => <NavLink key={item.href} {...item} active={pathname === item.href} onClick={closeMenus} collapsed={collapsed} />)}</nav>
       <div className="project-switch-wrap">
         <button className="project-switch" aria-expanded={switcherOpen} onClick={() => setSwitcherOpen((value) => !value)}>
-          <span className="project-monogram" aria-hidden="true">{currentProject?.name[0] ?? "·"}</span><span className="switch-copy"><strong>{currentProject?.name ?? "No projects"}</strong><small>{currentProject?.kind === "example" ? "Example project" : currentProject?.kind === "session" ? configured ? "Saved project" : "Session project" : currentProject ? "Populated workspace" : "Create a project"}</small></span><ChevronDown size={14} className="switch-chevron" aria-hidden="true" /><span className="sr-only">Switch project</span>
+          <span className="project-monogram" aria-hidden="true">{loading ? "" : currentProject?.name[0] ?? "·"}</span><span className="switch-copy">{loading ? <><Skeleton width="96px" height={12} /><Skeleton width="64px" /><span className="sr-only">Loading projects</span></> : <><strong>{currentProject?.name ?? "No projects"}</strong><small>{currentProject?.kind === "example" ? "Example project" : currentProject?.kind === "session" ? configured ? "Saved project" : "Session project" : currentProject ? "Populated workspace" : "Create a project"}</small></>}</span><ChevronDown size={14} className="switch-chevron" aria-hidden="true" /><span className="sr-only">Switch project</span>
         </button>
         {switcherOpen && <div className="switch-menu" aria-label="Projects">{projects.filter((project) => !project.archived).map((project) => <button key={project.id} onClick={() => { closeMenus(); router.push(projectHref(project.id)); }}><span className="project-monogram">{project.name[0]}</span><span><strong>{project.name}</strong><small>{project.kind === "example" ? "Example" : project.kind === "session" ? "Session only" : "Populated"}</small></span></button>)}</div>}
       </div>

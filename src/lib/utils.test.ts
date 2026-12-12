@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardColumns, seedBoard, seedProjects, sofraFacts } from "./mock-data";
-import { filterProjects, formatCountdown, formatDeadline, makeReport, projectFilterOptions, projectHref } from "./utils";
+import { boardColumns, seedBoard, seedProjects, sofraFacts, type Project } from "./mock-data";
+import { defaultProject, filterProjects, formatCountdown, formatDeadline, localDateKey, makeReport, projectFilterOptions, projectHref, upcomingDeadlines } from "./utils";
 
 describe("supplied snapshot", () => {
   it("keeps only Sofra populated and leaves examples without invented repositories", () => {
@@ -97,5 +97,41 @@ describe("formatDeadline", () => {
 
   it("returns null for missing or malformed dates", () => {
     for (const value of [undefined, null, "", "06/12/2026", "2026-13-01"]) expect(formatDeadline(value)).toBeNull();
+  });
+});
+
+describe("upcomingDeadlines", () => {
+  const base = { kind: "session", description: "", pinned: false, archived: false } as const;
+  const projects = [
+    { ...base, id: "late", name: "Later", status: "Active", deadline: "2027-01-25" },
+    { ...base, id: "soon", name: "Soon", status: "Paused", deadline: "2026-12-20" },
+    { ...base, id: "today", name: "Today", status: "Active", deadline: "2026-12-11" },
+    { ...base, id: "past", name: "Past", status: "Active", deadline: "2026-12-10" },
+    { ...base, id: "done", name: "Done", status: "Completed", deadline: "2027-01-01" },
+    { ...base, id: "archived", name: "Archived", status: "Active", deadline: "2027-01-02", archived: true },
+    { ...base, id: "none", name: "None", status: "Active" },
+  ] satisfies Project[];
+  it("keeps future and today's deadlines, soonest first, without completed or archived projects", () => {
+    expect(upcomingDeadlines(projects, "2026-12-11").map((project) => project.id)).toEqual(["today", "soon", "late"]);
+  });
+  it("formats the local date as YYYY-MM-DD", () => {
+    expect(localDateKey(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
+  });
+});
+
+describe("defaultProject", () => {
+  const base = { kind: "session", description: "", status: "Active", archived: false } as const;
+  const a = { ...base, id: "a", name: "A", pinned: false, updatedAt: "2026-12-10T09:00:00+00:00" };
+  const b = { ...base, id: "b", name: "B", pinned: false, updatedAt: "2026-12-11T09:00:00.5+00:00" };
+  const pinnedOld = { ...base, id: "p1", name: "P1", pinned: true, updatedAt: "2026-11-01T09:00:00+00:00" };
+  const pinnedNew = { ...base, id: "p2", name: "P2", pinned: true, updatedAt: "2026-11-02T09:00:00+00:00" };
+  it("opens the pinned project, the most recently updated one if several are pinned", () => {
+    expect(defaultProject([a, pinnedOld, b])?.id).toBe("p1");
+    expect(defaultProject([pinnedOld, a, pinnedNew, b])?.id).toBe("p2");
+  });
+  it("falls back to the most recently updated project and skips archived ones", () => {
+    expect(defaultProject([a, b])?.id).toBe("b");
+    expect(defaultProject([a, { ...b, archived: true }, { ...pinnedNew, archived: true }])?.id).toBe("a");
+    expect(defaultProject([])).toBeUndefined();
   });
 });

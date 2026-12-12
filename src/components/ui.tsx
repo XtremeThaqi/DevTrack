@@ -30,6 +30,20 @@ export function EmptyState({ title, description, compact = false }: {
   </div>;
 }
 
+// Grey bars that stand in for content while it loads. Hidden from assistive
+// technology: pair them with one role="status" message per page.
+export function Skeleton({ width = "100%", height, className = "" }: { width?: string; height?: number; className?: string }) {
+  return <span aria-hidden="true" className={`skeleton ${height ? "skeleton-block" : ""} ${className}`} style={{ width, ...(height && { height }) }} />;
+}
+
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return <div aria-hidden="true">{Array.from({ length: rows }, (_, index) => <div className="skeleton-row" key={index}><Skeleton width={`${52 - index * 9}%`} /><Skeleton width="18%" /></div>)}</div>;
+}
+
+export function LoadingStatus({ children }: { children: ReactNode }) {
+  return <p role="status" className="sr-only">{children}</p>;
+}
+
 export function EvidenceTag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "success" | "warning" | "cyan" }) {
   return <span className={`evidence-tag tag-${tone}`}>{children}</span>;
 }

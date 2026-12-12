@@ -15,8 +15,8 @@ import {
 import { useDemo } from "@/state/demo-context";
 import { listAll } from "@/lib/data-client";
 import { boardColumns } from "@/lib/mock-data";
-import { formatDeadline, projectHref } from "@/lib/utils";
-import { EmptyState, Metric, PageHeading, Panel } from "./ui";
+import { formatDeadline, localDateKey, projectHref, upcomingDeadlines } from "@/lib/utils";
+import { EmptyState, LoadingStatus, Metric, PageHeading, Panel, Skeleton, SkeletonRows } from "./ui";
 
 type Task = { id: string; column_name: string };
 export function SavedHome() {
@@ -29,7 +29,7 @@ export function SavedHome() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (projectsLoading) return;
+    if (projectsLoading || projectsError) return;
     let active = true;
     Promise.all(
       projects.map((project) =>
@@ -54,11 +54,18 @@ export function SavedHome() {
     return () => {
       active = false;
     };
-  }, [projects, projectsLoading]);
+  }, [projects, projectsLoading, projectsError]);
+  // Placeholders until the data has loaded; empty states only for data that
+  // loaded and is empty; neither when loading failed (the alert explains).
+  const failed = Boolean(projectsError || error);
+  const waiting = !failed && (projectsLoading || loading);
+  const projectsReady = !projectsLoading && !projectsError;
+  const tasksReady = projectsReady && !loading && !error;
+  const unavailable = <p className="muted text-[11px]">Not available.</p>;
+  const metricValue = (ready: boolean, value: () => number) =>
+    ready ? String(value()) : failed ? "—" : <Skeleton width="34px" height={26} />;
   const current = projects.filter((project) => !project.archived);
-  const upcoming = current
-    .filter((project) => project.deadline)
-    .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
+  const upcoming = upcomingDeadlines(current, localDateKey(new Date()));
   const distribution = boardColumns.map((name) => ({
     name,
     count: tasks.filter((task) => task.column_name === name).length,
@@ -75,11 +82,7 @@ export function SavedHome() {
           </Link>
         }
       />
-      {(loading || projectsLoading) && (
-        <p role="status" className="muted my-4">
-          Loading your workspace…
-        </p>
-      )}
+      {waiting && <LoadingStatus>Loading your workspace…</LoadingStatus>}
       {(error || projectsError) && (
         <p role="alert" className="blocked my-4">
           {error || projectsError}
@@ -88,31 +91,30 @@ export function SavedHome() {
       <div className="metrics-strip">
         <Metric
           label="Projects"
-          value={String(current.length)}
+          value={metricValue(projectsReady, () => current.length)}
           note="Current saved projects"
         />
         <Metric
           label="Active"
-          value={String(
-            current.filter((project) => project.status === "Active").length,
+          value={metricValue(
+            projectsReady,
+            () =>
+              current.filter((project) => project.status === "Active").length,
           )}
           note="Explicit project status"
         />
         <Metric
           label="Tasks"
-          value={loading ? "—" : String(tasks.length)}
+          value={metricValue(tasksReady, () => tasks.length)}
           note="Saved task records"
         />
         <Metric
           label="Verified tasks"
-          value={
-            loading
-              ? "—"
-              : String(
-                  tasks.filter((task) => task.column_name === "Verified")
-                    .length,
-                )
-          }
+          value={metricValue(
+            tasksReady,
+            () =>
+              tasks.filter((task) => task.column_name === "Verified").length,
+          )}
           note="Current board column"
           tone="success"
         />
@@ -120,7 +122,9 @@ export function SavedHome() {
       <div className="dashboard-grid">
         <div className="dashboard-stack">
           <Panel title="Projects" subtitle="Open a saved workspace">
-            {current.length ? (
+            {!projectsReady ? (
+              failed ? unavailable : <SkeletonRows rows={3} />
+            ) : current.length ? (
               current.map((project) => (
                 <Link
                   key={project.id}
@@ -143,7 +147,9 @@ export function SavedHome() {
             )}
           </Panel>
           <Panel title="Upcoming deadlines">
-            {upcoming.length ? (
+            {!projectsReady ? (
+              failed ? unavailable : <SkeletonRows rows={2} />
+            ) : upcoming.length ? (
               upcoming.map((project) => (
                 <div className="detail-row" key={project.id}>
                   <span>{project.name}</span>
@@ -152,8 +158,8 @@ export function SavedHome() {
               ))
             ) : (
               <EmptyState
-                title="No deadlines set"
-                description="Add a deadline to a project to see it here."
+                title="No upcoming deadlines"
+                description="Deadlines that are still ahead, for projects that aren't completed, appear here."
                 compact
               />
             )}
@@ -164,7 +170,9 @@ export function SavedHome() {
             title="Task status distribution"
             subtitle="Current saved board positions"
           >
-            {!loading && tasks.length ? (
+            {!tasksReady ? (
+              failed ? unavailable : <Skeleton height={220} />
+            ) : tasks.length ? (
               <div
                 className="h-[260px]"
                 role="img"
@@ -208,11 +216,15 @@ export function SavedHome() {
             )}
           </Panel>
           <Panel title="Activity history">
-            <EmptyState
-              title="No historical series"
-              description="DevTrack has no imported GitHub activity or backfilled task changes."
-              compact
-            />
+            {waiting ? (
+              <SkeletonRows rows={2} />
+            ) : (
+              <EmptyState
+                title="No historical series"
+                description="DevTrack has no imported GitHub activity or backfilled task changes."
+                compact
+              />
+            )}
           </Panel>
         </div>
       </div>

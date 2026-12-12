@@ -19,6 +19,7 @@ import {
   Tooltip,
 } from "recharts";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
+import { SectionSkeleton } from "./workspace-skeleton";
 import { dataRequest, listAll } from "@/lib/data-client";
 import { runExclusive } from "@/lib/run-exclusive";
 import { formatDeadline, projectHref } from "@/lib/utils";
@@ -27,6 +28,7 @@ import { CiRuns } from "./ci-runs";
 import { OverviewActivity } from "./activity-timeline";
 import {
   EmptyState,
+  LoadingStatus,
   EvidenceTag,
   Metric,
   Modal,
@@ -110,6 +112,9 @@ export function SavedWorkspace({
 }) {
   const [data, setData] = useState<Data>(empty);
   const [loading, setLoading] = useState(true);
+  // Set once the records have loaded; until then the section shows
+  // placeholders. A later reload keeps the loaded records on screen.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [editor, setEditor] = useState<Editor>(null);
@@ -155,6 +160,7 @@ export function SavedWorkspace({
         project_documents,
         saved_reports,
       });
+      setLoaded(true);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -376,9 +382,10 @@ export function SavedWorkspace({
         ))}
       </div>
       {loading && section !== "tests" && (
-        <p role="status" className="muted my-5">
-          Loading saved records…
-        </p>
+        <LoadingStatus>Loading saved records…</LoadingStatus>
+      )}
+      {!loaded && loading && section !== "tests" && (
+        <SectionSkeleton section={section} />
       )}
       {error && section !== "tests" && (
         <p role="alert" className="blocked my-4">
@@ -393,7 +400,7 @@ export function SavedWorkspace({
           {message}
         </p>
       )}
-      {!loading && (
+      {loaded && (
         <>
           {section === "overview" && (
             <>

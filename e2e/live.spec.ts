@@ -288,3 +288,92 @@ test("saved work survives sessions and is isolated between accounts", async ({
       });
   }
 });
+
+// Holds every saved-data request until the returned function is called, so a
+// page can be checked while it is still loading.
+async function holdSavedData(page: Page) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/data/**", async (route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  });
+  return release;
+}
+
+test("pages show placeholders, never empty states, while saved data loads", async ({
+  page,
+  browser,
+}) => {
+  const marker = crypto.randomUUID().slice(0, 8);
+  const projectName = `DevTrack QA loading ${marker}`;
+  const taskName = `Loading task ${marker}`;
+  await signIn(page, accountA);
+  const created = await page.request.post("/api/data/projects", {
+    data: { name: projectName, status: "Active" },
+  });
+  expect(created.status()).toBe(201);
+  const projectId: string = (await created.json()).data.id;
+  const viewer = await browser.newContext();
+  try {
+    expect(
+      (
+        await page.request.post("/api/data/tasks", {
+          data: { project_id: projectId, title: taskName, column_name: "Planned" },
+        })
+      ).status(),
+    ).toBe(201);
+    const watched = await viewer.newPage();
+    // Records any empty state that appears, however briefly, so a flash
+    // between the placeholders and the data is caught too.
+    await watched.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { __emptySeen: seen });
+      // "No projects" is also what the sidebar's project switcher says.
+      const patterns = ["Page unavailable", "Sign in to continue.", "No projects"];
+      new MutationObserver(() => {
+        document
+          .querySelectorAll(".empty-state, .kanban-empty")
+          .forEach((element) => seen.push(element.textContent ?? ""));
+        const text = document.body?.innerText ?? "";
+        for (const pattern of patterns) if (text.includes(pattern)) seen.push(pattern);
+      }).observe(document, { childList: true, subtree: true, characterData: true });
+    });
+    const emptySeen = () =>
+      watched.evaluate(() => (window as unknown as { __emptySeen: string[] }).__emptySeen);
+    const expectOnlyPlaceholders = async () => {
+      await expect(watched.locator(".skeleton").first()).toBeVisible();
+      await watched.waitForTimeout(1500);
+      expect(await emptySeen()).toEqual([]);
+      await expect(watched.locator(".skeleton").first()).toBeVisible();
+    };
+
+    // Home, straight after signing in (no page load in between).
+    await watched.goto("/login");
+    let release = await holdSavedData(watched);
+    await watched.getByRole("textbox", { name: "Email" }).fill(accountA.email!);
+    await watched.locator('input[name="password"]').fill(accountA.password!);
+    await watched.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(watched).toHaveURL("/");
+    await expectOnlyPlaceholders();
+    release();
+    await expect(watched.getByRole("link", { name: new RegExp(projectName) })).toBeVisible();
+    await expect(watched.locator(".skeleton")).toHaveCount(0);
+
+    for (const [path, ready] of [
+      ["/projects", watched.getByRole("heading", { name: projectName })],
+      [`/projects/${projectId}`, watched.getByText(taskName).first()],
+      [`/projects/${projectId}/board`, watched.getByRole("heading", { name: taskName })],
+    ] as const) {
+      release = await holdSavedData(watched);
+      await watched.goto(path);
+      await expectOnlyPlaceholders();
+      release();
+      await expect(ready, path).toBeVisible();
+      await expect(watched.locator(".skeleton"), path).toHaveCount(0);
+    }
+  } finally {
+    await viewer.close();
+    await page.request.delete(`/api/data/projects?id=${projectId}`);
+  }
+});

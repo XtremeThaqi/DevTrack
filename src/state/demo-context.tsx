@@ -33,6 +33,7 @@ type ProjectRow = {
   pinned: boolean;
   archived_at: string | null;
   source_type: string;
+  updated_at?: string;
 };
 function fromRow(row: ProjectRow): Project {
   return {
@@ -47,6 +48,7 @@ function fromRow(row: ProjectRow): Project {
     pinned: row.pinned,
     archived: Boolean(row.archived_at),
     kind: row.source_type === "sofra_seed" ? "populated" : "session",
+    updatedAt: row.updated_at,
   };
 }
 function toRow(project: Partial<Project>) {
@@ -78,6 +80,8 @@ function toRow(project: Partial<Project>) {
 interface DemoContextValue {
   projects: Project[];
   configured: boolean;
+  // True until the signed-in project list has been fetched (or has failed).
+  // Pages show placeholders, never empty states, while it is true.
   loading: boolean;
   error: string;
   refresh: () => Promise<void>;
@@ -89,8 +93,9 @@ interface DemoContextValue {
   appearance: Appearance;
   setAppearance: (appearance: Appearance) => void;
   account: AccountFlags;
-  // Loads the saved appearance and the account flags after sign-in, and
-  // resets both on the sign-in screens.
+  // Loads the saved appearance and the account flags after sign-in. On the
+  // sign-in screens, resetAccount drops them and the project list, so the
+  // next account starts from a loading state rather than stale or empty data.
   loadAccount: () => Promise<void>;
   resetAccount: () => void;
 }
@@ -102,7 +107,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>(
     configured ? [] : seedProjects,
   );
-  const [loading, setLoading] = useState(configured);
+  // idle: nothing fetched for this visit yet; ready: the list is current.
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">(
+    configured ? "idle" : "ready",
+  );
+  const loading = status === "idle" || status === "loading";
   const [error, setError] = useState("");
   const [appearance, setAppearanceState] =
     useState<Appearance>(defaultAppearance);
@@ -119,22 +128,28 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountFlags>(signedOutFlags);
   const loadAccount = useCallback(async () => {
     if (!configured) return;
-    const [saved, flags] = await Promise.allSettled([
-      dataRequest<Preferences | null>("user_preferences"),
-      fetch("/api/account", { cache: "no-store" }).then(async (response) => {
-        if (!response.ok) throw new Error("Account details unavailable.");
-        return ((await response.json()) as { data: AccountFlags }).data;
-      }),
+    // Each is applied as soon as it arrives, so the shared-demo labels don't
+    // wait for the saved preferences.
+    await Promise.all([
+      dataRequest<Preferences | null>("user_preferences")
+        .then((saved) => setAppearance(saved ?? defaultAppearance))
+        .catch(() => setAppearance(defaultAppearance)),
+      fetch("/api/account", { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Account details unavailable.");
+          setAccount(((await response.json()) as { data: AccountFlags }).data);
+        })
+        .catch(() => setAccount(signedOutFlags)),
     ]);
-    setAppearance(
-      saved.status === "fulfilled" && saved.value ? saved.value : defaultAppearance,
-    );
-    setAccount(flags.status === "fulfilled" ? flags.value : signedOutFlags);
   }, [configured, setAppearance]);
   const resetAccount = useCallback(() => {
     setAppearance(defaultAppearance);
     setAccount(signedOutFlags);
-  }, [setAppearance]);
+    if (!configured) return;
+    setProjects([]);
+    setError("");
+    setStatus("idle");
+  }, [configured, setAppearance]);
   useEffect(() => {
     document.body.classList.toggle(
       "density-comfortable",
@@ -142,25 +157,24 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     );
     document.body.classList.toggle("motion-off", appearance.reduce_motion);
   }, [appearance]);
+  // Called by the app shell when a signed-in page opens. A list that is
+  // already shown stays on screen while it is fetched again.
   const refresh = useCallback(async () => {
     if (!configured) return;
-    setLoading(true);
+    setStatus((current) => (current === "ready" ? current : "loading"));
     setError("");
     try {
       setProjects((await listAll<ProjectRow>("projects")).map(fromRow));
+      setStatus("ready");
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
           : "Projects could not be loaded.",
       );
-    } finally {
-      setLoading(false);
+      setStatus("error");
     }
   }, [configured]);
-  useEffect(() => {
-    if (configured) void Promise.resolve().then(refresh);
-  }, [configured, refresh]);
   const value = useMemo<DemoContextValue>(
     () => ({
       projects,
