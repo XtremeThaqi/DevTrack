@@ -19,7 +19,7 @@ function unavailable(): AuthActionState | null {
 export async function signIn(_state: AuthActionState, data: FormData): Promise<AuthActionState> {
   const missing = unavailable();
   if (missing) return missing;
-  const input = z.object({ email, password: z.string().min(1) }).safeParse({
+  const input = z.object({ email, password: z.string().min(1).max(256) }).safeParse({
     email: data.get("email"), password: data.get("password"),
   });
   if (!input.success) return { error: "Enter a valid email and password." };
