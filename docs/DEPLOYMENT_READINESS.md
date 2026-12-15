@@ -222,12 +222,25 @@ Scope: the code on `main`, tested on localhost against the dedicated Supabase pr
 | Request bodies were read without a size limit; `tasks.sort_order` had no maximum | Low | Fixed: 1 MB (413) and 100,000 | Unit tests |
 | Sessions on API routes and server actions | — | Sound | A route inventory test: every non-public route answers 401 to every method without a session |
 | Email enumeration and the demo in auth flows | — | Sound; sign-in password capped at 256 | Unit tests: one message per outcome whatever Supabase returns; the demo can't register, reset or update a password |
-| A signed-in session can set a new password without the current one or a recent sign-in. The repository's `config.toml` has `secure_password_change = false` | Low | Open: turn on **Secure password change** in Supabase Auth settings | Code review |
+| A signed-in session could set a new password without the current one or a recent sign-in | Low | Fixed: **Secure password change** is on for the hosted project, and `config.toml` now matches (`secure_password_change = true`). **Require current password** stays off: the app has no current-password field, so with it on, password users could not change their password in the app at all; the reset link (exempt from that check) would be the only way | Read-only `supabase config diff` on 15 December, 22:01 UTC: `auth.email.secure_password_change` remote `true`. Not tested in use: that needs a sign-in more than 24 hours old |
 | Leaked password protection off (security advisor) | Low | Open: needs the Pro plan | Supabase advisor |
 | `private.locked_accounts` has no RLS | Informational | Fixed: migration `202612150009` (applied) enables RLS with no policies | Rolled-back dry run with RLS on. The guard refused the demo's password change, email change and delete (P0001), and allowed a sign-in timestamp update and an account A update. These tests ran as `postgres`: the session can't switch to GoTrue's role, but the guard runs as its owner either way. The reset restored the sample data, the demo still got its lower limit, and `anon` and `authenticated` reads were refused (42501). The migration ledger lists `202612150008` and `202612150009` |
 | Dependencies | — | `npm audit`: 0 vulnerabilities in 575 packages | `npm audit` |
 
 Gates: `npm run lint`, `npm run typecheck`, `npm test` (149 tests in 22 files), the build with and without the Supabase values, preview Playwright (24 passed), live Playwright (10 passed).
+
+Production, after the migrations were applied and `main` was fast-forwarded to `db42651` (deployed 15 December, 20:27 UTC), on <https://devtrack-erblin.vercel.app>. The demo was only read, and the check signed out afterwards.
+
+| Check | Result |
+| --- | --- |
+| Migration ledger lists `202612150008` and `202612150009`. Applied with `supabase db push --skip-vault` after a `--dry-run` preview; no config was pushed | Pass |
+| Database: 6 record limit triggers, `enforce_record_limit` not executable by `anon` or `authenticated`; RLS on `private.locked_accounts` with no policies | Pass |
+| Live record limit (app on localhost, hosted database): the demo's 21st project gets 409 "The shared demo can keep up to 20 projects. Delete one to add another."; a direct Data API insert gets `54000`; the 16 test projects were deleted afterwards. Account A can still create and delete a project | Pass |
+| Hourly reset at 21:00 UTC with the triggers in place: succeeded, demo at 4p/23t/8m/7l/6d/2r | Pass |
+| Headers on `/login`: Content-Security-Policy with a fresh nonce per request (and `upgrade-insecure-requests`), `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`, Permissions-Policy, COOP, HSTS (from Vercel); no `X-Powered-By` | Pass |
+| All 14 scripts on `/login` carry the response's nonce | Pass |
+| `/login`, **Try the demo**, Home with the task chart, the board and every project section: 0 CSP violations and 0 other console errors | Pass |
+| `GET /api/health`: 200 `{"status":"ok"}`, `Cache-Control: no-store` | Pass |
 
 ## 7. Email: custom SMTP not set up yet
 
