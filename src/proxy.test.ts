@@ -33,3 +33,34 @@ describe("protected routes", () => {
     expect((await proxy(new NextRequest("http://localhost:3000/projects"))).status).toBe(200);
   });
 });
+
+describe("content security policy", () => {
+  const nonceOf = (policy: string | null) => /'nonce-([^']+)'/.exec(policy ?? "")?.[1];
+  beforeEach(() => { state.configured = true; state.signedIn = false; });
+
+  it("sends a fresh nonce policy on every response, and forwards it to rendering", async () => {
+    state.signedIn = true;
+    const first = await proxy(new NextRequest("http://localhost:3000/projects"));
+    const second = await proxy(new NextRequest("http://localhost:3000/projects"));
+    const policy = first.headers.get("content-security-policy");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(nonceOf(policy)).toBeTruthy();
+    expect(nonceOf(policy)).not.toBe(nonceOf(second.headers.get("content-security-policy")));
+    // Next.js reads the nonce from the forwarded request header.
+    expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+  });
+
+  it("covers redirects, the preview and a client's own CSP header", async () => {
+    const redirect = await proxy(new NextRequest("http://localhost:3000/settings"));
+    expect(redirect.status).toBe(307);
+    expect(nonceOf(redirect.headers.get("content-security-policy"))).toBeTruthy();
+    state.configured = false;
+    const forged = await proxy(new NextRequest("http://localhost:3000/", {
+      headers: { "content-security-policy": "script-src 'nonce-chosen-by-client'" },
+    }));
+    const policy = forged.headers.get("content-security-policy");
+    expect(nonceOf(policy)).not.toBe("chosen-by-client");
+    expect(forged.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+  });
+});
+

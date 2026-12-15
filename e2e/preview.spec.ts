@@ -113,9 +113,9 @@ test("script payloads in a session project render as inert text", async ({
   await form.getByRole("button", { name: "Apply for session" }).click();
   const row = page.locator("article.project-row").filter({ hasText: `XSS ${payload}` });
   await expect(row).toBeVisible();
-  await expect(row).toContainText("[x](javascript:alert(1))");
+  await expect(row).toContainText(`https://github.com/x/y"><svg/onload=alert(1)>`);
   await row.getByRole("link", { name: "Open" }).click();
-  await expect(page.getByText(`XSS ${payload}`).first()).toBeVisible();
+  await expect(page.getByRole("main").getByText(`XSS ${payload}`).first()).toBeVisible();
   const findings = await page.evaluate(() => {
     const bad: string[] = [];
     if ((window as unknown as { __xss?: unknown }).__xss !== undefined) bad.push("window.__xss was set");
