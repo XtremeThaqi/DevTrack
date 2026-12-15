@@ -4,7 +4,7 @@ import { recordLimit, recordLimitMessage, recordLimits } from "./record-limits";
 
 describe("record limits", () => {
   it("match the database triggers", () => {
-    const sql = readFileSync("supabase/migrations/202612150008_record_limits.sql", "utf8");
+    const sql = readFileSync("supabase/proposed/202612150008_record_limits.sql", "utf8");
     const triggers = Object.fromEntries(
       [...sql.matchAll(/before insert on public\.(\w+)\s+for each row execute function private\.enforce_record_limit\('(\d+)', '(\d+)'\)/g)].map(
         ([, table, account, demo]) => [table, { account: Number(account), demo: Number(demo) }],

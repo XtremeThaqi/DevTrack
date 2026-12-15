@@ -67,6 +67,13 @@ It is built for students, bootcamp and apprenticeship developers, and solo devel
   - It also signs out demo sessions that have been idle for more than 24 hours.
   - Setup, pausing and removal are described in [`docs/DEMO.md`](docs/DEMO.md).
 - **GitHub tokens stay on the server.** The optional `GITHUB_TOKEN` is read only by a server route, which returns read-only repository activity.
+  - The route requests only `https://api.github.com/repos/<owner>/<repo>/…`, with the owner and repository parsed from a `github.com` link.
+  - It follows a redirect only if it stays on `api.github.com`, so the token is never sent anywhere else.
+- **User content is shown as text.** Titles, descriptions, notes, documents and reports (Markdown included) are rendered as plain React text, never as HTML. Links from saved records are shown only if they are `http(s)` URLs.
+- **Security headers.**
+  - Every response carries a Content-Security-Policy with a fresh nonce per request (`src/proxy.ts`, `src/lib/security-headers.ts`). Scripts need the nonce, and the page connects only to its own origin, because Supabase and GitHub are called by the server.
+  - The other headers are `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `strict-origin-when-cross-origin` and a minimal Permissions-Policy. `X-Powered-By` is off.
+- **Record limits.** An account can keep 100 projects, 5,000 tasks and 200 documents, among other limits. The shared demo has lower limits. The data API enforces them (`src/lib/record-limits.ts`). A database trigger that also enforces them for direct Data API calls is proposed in `supabase/proposed/202612150008_record_limits.sql`. Request bodies are limited to 1 MB.
 
 ## Tests
 

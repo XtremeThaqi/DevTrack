@@ -209,6 +209,26 @@ Target: <https://devtrack-erblin.vercel.app>, commit `67d6bc5` on `main`, with t
 | 9 | Registration with a real inbox: the confirmation email arrives, its link goes to `https://devtrack-erblin.vercel.app/auth/callback` (not localhost), and opening it signs the new account in; Supabase records the address as confirmed | Pass |
 | 10 | `npm run lint`, `npm run typecheck`, `npm test` (112 tests) | Pass |
 
+### Security review — 15 December 2026
+
+Scope: the code on `main`, tested on localhost against the dedicated Supabase project `rrhhiyqmexhqbxyzraie`, as the two disposable test accounts. The shared demo was used only to read, through **Try the demo**. Script payloads were saved only to account A and deleted afterwards. No load, brute-force or third-party scanning against production. Already verified before this review, and not repeated: anonymous `42501` on all eight tables, the `private` schema not exposed, `reset_demo_workspace` not callable, account isolation, origin checks.
+
+| Issue | Severity | Status | Verified by |
+| --- | --- | --- | --- |
+| Stored XSS. All user content, Markdown included, is React text: no `dangerouslySetInnerHTML` and no HTML or Markdown renderer. Links from saved records went to `href` unchecked; the database and API already allowed only `https://` | Low (defense in depth) | Fixed: `safeExternalHref` allows only `http(s)` links, and others are shown as text | `e2e/xss-live.spec.ts` saves 10 payloads in every field of every record type and walks 9 screens: no dialog, no handler attribute, no script URL, no payload element. A negative control with the payload injected as HTML trips the same check. The API (400) and the database (`23514`) refuse `javascript:` and `data:` links. Preview test, and unit tests |
+| No Content-Security-Policy or framing protection | Medium | Fixed: a nonce CSP per request, plus `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP; `X-Powered-By` off | `e2e/security-headers.spec.ts`: headers present, every script carries the response's nonce, and no CSP violation in the preview (3 viewports) or in Try the demo, the board and the charts. A negative control shows an injected handler is refused. `next dev` has no violations |
+| GitHub fetch (SSRF). The host was already fixed to `api.github.com`; redirects were followed automatically, and a link with credentials or a port was accepted | Low | Fixed: manual redirects, only to `api.github.com`; stricter owner names; credentials, ports, whitespace and backslashes rejected | 30 odd links rejected; every request goes to `/repos/<owner>/<repo>`; off-host redirects refused without the token |
+| No per-account record limits. A demo visitor's session can call the Data API directly | Medium | Fixed in the API (409). The database trigger is **proposed, not applied**: `supabase/proposed/202612150008_record_limits.sql` | Unit tests. The rolled-back dry run (`tmp/dryrun-0008.sql`) is waiting for approval |
+| Request bodies were read without a size limit; `tasks.sort_order` had no maximum | Low | Fixed: 1 MB (413) and 100,000 | Unit tests |
+| Sessions on API routes and server actions | — | Sound | A route inventory test: every non-public route answers 401 to every method without a session |
+| Email enumeration and the demo in auth flows | — | Sound; sign-in password capped at 256 | Unit tests: one message per outcome whatever Supabase returns; the demo can't register, reset or update a password |
+| A signed-in session can set a new password without the current one or a recent sign-in. The repository's `config.toml` has `secure_password_change = false` | Low | Open: turn on **Secure password change** in Supabase Auth settings | Code review |
+| Leaked password protection off (security advisor) | Low | Open: needs the Pro plan | Supabase advisor |
+| `private.locked_accounts` has no RLS | Informational | **Proposed, not applied**: `supabase/proposed/202612150009_locked_accounts_rls.sql` | Rolled-back dry run (`tmp/dryrun-rls.sql`) waiting for approval |
+| Dependencies | — | `npm audit`: 0 vulnerabilities in 575 packages | `npm audit` |
+
+Gates: `npm run lint`, `npm run typecheck`, `npm test` (149 tests in 22 files), the build with and without the Supabase values, preview Playwright (24 passed), live Playwright (10 passed).
+
 ## 7. Email: custom SMTP not set up yet
 
 Production still sends auth emails (sign-up confirmation, password reset) through Supabase's built-in service, which allows about **two emails per hour** for the whole project. Beyond that, Supabase refuses with `429 over_email_send_rate_limit`, and the app shows its generic failure message. That is enough for a portfolio demo, but not for real sign-ups.

@@ -1,10 +1,10 @@
 import type { Resource } from "./data-schema";
 
 // How many records of each kind one account may keep. The shared demo
-// (anyone can sign in to it) gets lower limits. The database enforces the
-// same numbers in supabase/migrations/202612150008_record_limits.sql, so
-// they also hold for requests that skip this app's API; keep both in step
-// (src/lib/record-limits.test.ts compares them).
+// (anyone can sign in to it) gets lower limits. Once applied,
+// supabase/proposed/202612150008_record_limits.sql enforces the same numbers
+// in the database, so they also hold for requests that skip this app's API;
+// keep both in step (src/lib/record-limits.test.ts compares them).
 export const recordLimits = {
   projects: { account: 100, demo: 20 },
   tasks: { account: 5000, demo: 300 },
