@@ -124,7 +124,7 @@ Open <http://localhost:3000>. Without Supabase settings, DevTrack runs as a **pr
 
 Optional settings, all read only by the server (see [`.env.example`](.env.example)):
 
-- `GITHUB_TOKEN`: a read-only GitHub token, which shows repository activity on project overviews.
+- `GITHUB_TOKEN` (optional): shows repository activity on project overviews. The server reads activity for any repository link a signed-in user saves, so if you set it, use a **fine-grained**, read-only token limited to **public repositories**. Never use a classic token or one with access to private repositories.
 - `DEVTRACK_DEMO_EMAIL` and `DEVTRACK_DEMO_PASSWORD`: the shared demo account behind "Try the demo". Create and lock the account first, as described in [`docs/DEMO.md`](docs/DEMO.md).
 
 ### Checks
