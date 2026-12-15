@@ -17,10 +17,11 @@ import type { Preferences } from "@/lib/preferences";
 
 export type Appearance = Pick<Preferences, "density" | "reduce_motion">;
 const defaultAppearance: Appearance = { density: "compact", reduce_motion: false };
-// From /api/account: whether this is the shared demo, and whether the
-// optional Sofra import is offered.
-export type AccountFlags = { demo: boolean; sofraImport: boolean };
-const signedOutFlags: AccountFlags = { demo: false, sofraImport: false };
+// From /api/account: whether this is the shared demo, whether the optional
+// Sofra import is offered, and whether the server can read GitHub (it has a
+// GITHUB_TOKEN). Without GitHub access, no GitHub panel is shown.
+export type AccountFlags = { demo: boolean; sofraImport: boolean; github: boolean };
+const signedOutFlags: AccountFlags = { demo: false, sofraImport: false, github: false };
 
 type ProjectRow = {
   id: string;

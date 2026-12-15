@@ -20,6 +20,13 @@ test.skip(
   "Requires two disposable, confirmed test accounts.",
 );
 
+// A task card in a board column; columns are regions named "<column>, <n> tasks".
+function cardIn(page: Page, column: string, title: string) {
+  return page
+    .getByRole("region", { name: new RegExp(`^${column}, \\d+ tasks$`) })
+    .getByRole("button", { name: title, exact: true });
+}
+
 async function signIn(
   page: Page,
   account: { email?: string; password?: string },
@@ -113,27 +120,47 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await expect(page).toHaveURL(`/projects/${projectId}`);
 
     await page
-      .getByRole("navigation", { name: "Project sections" })
-      .getByRole("link", { name: "Task Board" })
+      .getByRole("navigation", { name: "Project navigation" })
+      .getByRole("link", { name: "Board" })
       .click();
     await page.getByRole("button", { name: "New task" }).click();
     const taskDialog = page.getByRole("dialog", { name: "New task" });
     await taskDialog.getByRole("textbox", { name: "Title" }).fill(taskName);
     await taskDialog.getByRole("button", { name: "Save" }).click();
+    await expect(cardIn(page, "Planned", taskName)).toBeVisible();
+
+    // Clicking a card opens its editor; the face shows only the title, a
+    // description when there is one, and the due date.
+    const card = page.locator("article.kanban-card").filter({ hasText: taskName });
+    await expect(card.getByText("No description")).toHaveCount(0);
+    await card.click({ position: { x: 12, y: 40 } });
+    const editTask = page.getByRole("dialog", { name: "Edit task" });
+    await editTask.getByLabel("Due date").fill("2027-03-14");
+    await editTask.getByRole("button", { name: "Save" }).click();
+    await expect(editTask).toHaveCount(0);
+    await expect(card.locator("time")).toHaveAttribute("datetime", "2027-03-14");
+
+    // Drag and drop moves a card between columns.
+    const dragged = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/data/tasks") &&
+        response.request().method() === "PATCH",
+    );
+    await card.dragTo(page.getByRole("region", { name: /^Blocked, / }));
+    expect((await dragged).status()).toBe(200);
+    await expect(cardIn(page, "Blocked", taskName)).toBeVisible();
+
     // Wait for the move to be saved; reloading first would abort the PATCH.
     const moved = page.waitForResponse(
       (response) =>
         response.url().includes("/api/data/tasks") &&
         response.request().method() === "PATCH",
     );
-    await page
-      .getByRole("combobox", { name: `Move ${taskName}` })
-      .selectOption("Verified");
+    await page.getByRole("button", { name: `Actions for ${taskName}` }).click();
+    await page.getByRole("menuitem", { name: "Verified" }).click();
     expect((await moved).status()).toBe(200);
     await page.reload();
-    await expect(
-      page.getByRole("combobox", { name: `Move ${taskName}` }),
-    ).toHaveValue("Verified");
+    await expect(cardIn(page, "Verified", taskName)).toBeVisible();
     const taskList = await page.request.get(
       `/api/data/tasks?project_id=${projectId}`,
     );
@@ -144,7 +171,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     expect(taskId).toMatch(/^[0-9a-f-]{36}$/);
 
     await page
-      .getByRole("navigation", { name: "Project sections" })
+      .getByRole("navigation", { name: "Project navigation" })
       .getByRole("link", { name: "Overview" })
       .click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -159,16 +186,11 @@ test("saved work survives sessions and is isolated between accounts", async ({
     ).toBeVisible();
 
     for (const [section, button, dialog, title] of [
-      ["Development Days", "New note", "New development note", `Day ${marker}`],
-      [
-        "API & Architecture",
-        "Add document",
-        "New document",
-        `Architecture ${marker}`,
-      ],
+      ["Notes", "New note", "New note", `Day ${marker}`],
+      ["Docs", "Add document", "New document", `Architecture ${marker}`],
     ]) {
       await page
-        .getByRole("navigation", { name: "Project sections" })
+        .getByRole("navigation", { name: "Project navigation" })
         .getByRole("link", { name: section })
         .click();
       await page.getByRole("button", { name: button }).click();
@@ -178,10 +200,6 @@ test("saved work survives sessions and is isolated between accounts", async ({
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
 
-    await page
-      .getByRole("navigation", { name: "Project sections" })
-      .getByRole("link", { name: "Mentor Reports" })
-      .click();
     await page.getByRole("button", { name: "New report" }).click();
     const report = page.getByRole("dialog", { name: "New report" });
     await report
@@ -217,9 +235,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     try {
       const resumedPage = await resumed.newPage();
       await resumedPage.goto(`/projects/${projectId}/board`);
-      await expect(
-        resumedPage.getByRole("combobox", { name: `Move ${taskName}` }),
-      ).toHaveValue("Verified");
+      await expect(cardIn(resumedPage, "Verified", taskName)).toBeVisible();
     } finally {
       await resumed.close();
     }
@@ -229,9 +245,7 @@ test("saved work survives sessions and is isolated between accounts", async ({
     expect((await page.request.get("/api/data/projects")).status()).toBe(401);
     await signIn(page, accountA);
     await page.goto(`/projects/${projectId}/board`);
-    await expect(
-      page.getByRole("combobox", { name: `Move ${taskName}` }),
-    ).toHaveValue("Verified");
+    await expect(cardIn(page, "Verified", taskName)).toBeVisible();
 
     const second = await browser.newContext({
       baseURL: "http://localhost:3100",

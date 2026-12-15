@@ -1,7 +1,7 @@
 import type { RunSummary } from "./github";
 
 // Verification notes are project documents tagged with a source key. The
-// Sofra snapshot uses "sofra-verification"; notes added from Tests & CI use
+// Sofra snapshot uses "sofra-verification"; verification notes added under Notes use
 // "verification:<uuid>", which keeps the (project_id, source_key) pair unique
 // without a schema change.
 export const VERIFICATION_KEY_PREFIX = "verification:";
@@ -17,7 +17,7 @@ export function isVerificationNote(document: DocumentLike) {
   );
 }
 
-// API & Architecture lists everything except review and verification notes.
+// Docs lists everything except review and verification notes (those are Notes).
 export function isArchitectureDocument(document: DocumentLike) {
   return document.kind !== "review" && !isVerificationNote(document);
 }

@@ -135,11 +135,11 @@ test("stored script payloads render as inert text on every screen", async ({ pag
       ["/", name],
       ["/projects", name],
       [`/projects/${projectId}`, `Day ${img}`],
-      [`/projects/${projectId}/days`, `Day ${img}`],
+      [`/projects/${projectId}/notes`, `Day ${img}`],
+      [`/projects/${projectId}/notes?type=verification`, `Verification ${img}`],
       [`/projects/${projectId}/board`, `Task ${img}`],
-      [`/projects/${projectId}/architecture`, `architecture ${img}`],
-      [`/projects/${projectId}/tests`, `Verification ${img}`],
-      [`/projects/${projectId}/reports`, `Report ${img}`],
+      [`/projects/${projectId}/docs`, `architecture ${img}`],
+      [`/projects/${projectId}/docs`, `Report ${img}`],
       ["/settings", ""],
     ];
     for (const [path, text] of screens) {
@@ -149,11 +149,11 @@ test("stored script payloads render as inert text on every screen", async ({ pag
       await expectInert(page, dialogs);
     }
     // The payload is visible as text, exactly as typed.
-    await page.goto(`/projects/${projectId}/days`);
+    await page.goto(`/projects/${projectId}/notes?type=days`);
     await expect(page.getByText(`[markdown link](javascript:alert(1))`, { exact: false }).first()).toBeVisible();
     const evidence = page.getByRole("link", { name: /Evidence link/ }).first();
     await expect(evidence).toHaveAttribute("href", /^https:\/\/example\.com\//);
-    await page.goto(`/projects/${projectId}`);
+    await page.goto("/projects");
     await expect(page.getByText(`https://github.com/x/y"><svg/onload=alert(1)>`, { exact: false }).first()).toBeVisible();
     await expectInert(page, dialogs);
   } finally {

@@ -4,9 +4,9 @@ import { CheckCircle2, CircleHelp, GitCommitHorizontal, ShieldCheck } from "luci
 import { TestSnapshotChart, VerificationStrip } from "./facts";
 import { EmptyState, EvidenceTag, PageHeading, Panel } from "./ui";
 
-export function TestsCi() {
+export function TestsCi({ embedded = false }: { embedded?: boolean }) {
   return <>
-    <PageHeading eyebrow="Sofra / Verification" title="Tests & CI" description="Reported test results, CI status, and the limits of available evidence." action={<EvidenceTag tone="success">REPORTED PASS</EvidenceTag>} />
+    <PageHeading title="Tests & CI" level={embedded ? 2 : 1} description="Reported test results, CI status, and the limits of available evidence." action={<EvidenceTag tone="success">REPORTED PASS</EvidenceTag>} />
     <div className="metrics-strip"><div className="metric"><div className="metric-top"><span>SQLite tests</span><CheckCircle2 size={13} /></div><strong className="metric-success">37</strong><small>203 assertions · passed</small></div><div className="metric"><div className="metric-top"><span>Isolated MariaDB tests</span><CheckCircle2 size={13} /></div><strong className="metric-success">37</strong><small>203 assertions · passed</small></div><div className="metric"><div className="metric-top"><span>GitHub Actions</span><CheckCircle2 size={13} /></div><strong className="metric-success">03</strong><small>Jobs passed · latest report</small></div><div className="metric"><div className="metric-top"><span>Coverage</span><CircleHelp size={13} /></div><strong>—</strong><small>No percentage supplied</small></div></div>
     <div className="dashboard-grid"><div className="dashboard-stack">
       <Panel title="Cross-database verification" subtitle="Two reported environments"><TestSnapshotChart /></Panel>

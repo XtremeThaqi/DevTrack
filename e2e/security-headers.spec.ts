@@ -58,7 +58,7 @@ test("pages carry the security headers and a nonce policy", async ({ page }) => 
 test("the preview works with no policy violations", async ({ page, isMobile }) => {
   test.skip(live, "Preview screens run without Supabase configuration.");
   const violations = await watchViolations(page);
-  for (const path of ["/", "/projects", "/projects/sofra", "/projects/sofra/board", "/projects/sofra/days", "/projects/sofra/architecture", "/projects/sofra/tests", "/projects/sofra/reports", "/settings", "/login"]) {
+  for (const path of ["/", "/projects", "/projects/sofra", "/projects/sofra/board", "/projects/sofra/notes", "/projects/sofra/docs", "/projects/sofra/days", "/settings", "/login"]) {
     await page.goto(path);
     await expect(page.locator("h1").first(), path).toBeVisible();
   }
@@ -67,9 +67,9 @@ test("the preview works with no policy violations", async ({ page, isMobile }) =
   await expect(page.locator(".recharts-bar-rectangle").first()).toBeVisible();
   if (!isMobile) await expectInteractive(page);
   await page.goto("/projects/sofra/board");
-  const selector = page.getByRole("combobox", { name: "Move Day 3 authentication and authorization to column" });
-  await selector.selectOption("Blocked");
-  await expect(selector).toHaveValue("Blocked");
+  await page.getByRole("button", { name: "Actions for Day 3 authentication and authorization" }).click();
+  await page.getByRole("menuitem", { name: "Blocked" }).click();
+  await expect(page.getByRole("region", { name: /^Blocked, / }).getByRole("heading", { name: "Day 3 authentication and authorization" })).toBeVisible();
   expect(violations).toEqual([]);
 });
 
@@ -88,12 +88,14 @@ test("Try the demo, the board and the charts work with no policy violations", as
   await open.click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
   const base = new URL(page.url()).pathname;
-  for (const section of ["", "/board", "/days", "/architecture", "/tests", "/reports"]) {
+  for (const section of ["", "/board", "/notes", "/docs"]) {
     await page.goto(`${base}${section}`);
     await expect(page.locator("h1").first()).toBeVisible();
   }
   await page.goto(`${base}/board`);
-  await expect(page.getByRole("combobox", { name: /^Move / }).first()).toBeVisible();
+  await page.getByRole("button", { name: /^Actions for / }).first().click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.goto("/settings");
   await expect(page.getByText(/shared demo/i).first()).toBeVisible();
   expect(violations).toEqual([]);

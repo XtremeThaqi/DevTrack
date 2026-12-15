@@ -27,7 +27,7 @@ export default function SettingsPage() {
   };
   if (configured) return <SavedSettings />;
   return <>
-    <PageHeading eyebrow="DevTrack / Account" title="Settings" description="Adjust the local interface preview and inspect connection states." />
+    <PageHeading title="Settings" description="Adjust the local interface preview and inspect connection states." />
     <div className="callout mb-5"><Settings2 size={16} /><p>Settings are held in memory for this session. No account, browser storage, or external service is updated.</p></div>
     {message && <p role="status" className="success mb-4 text-[11px]">{message}</p>}
     <div className="dashboard-grid"><div className="dashboard-stack">

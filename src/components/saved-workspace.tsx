@@ -1,70 +1,52 @@
 "use client";
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
-import Link from "next/link";
-import { Check, Download, Plus, Search, Trash2 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
+import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CalendarDays, Check, Layers, Plus, Trash2 } from "lucide-react";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { SectionSkeleton } from "./workspace-skeleton";
 import { dataRequest } from "@/lib/data-client";
 import type { Document, Log, Milestone, ProjectData, ProjectRecords, Report, Task } from "@/state/project-records";
+import { useDemo } from "@/state/demo-context";
 import { runExclusive } from "@/lib/run-exclusive";
-import { safeExternalHref } from "@/lib/safe-url";
-import { formatDeadline, projectHref } from "@/lib/utils";
-import { isArchitectureDocument, isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
-import { CiRuns } from "./ci-runs";
+import { formatDeadline } from "@/lib/utils";
+import { findProjectSection, type NoteFilter, type NoteType, type ProjectSectionKey } from "@/lib/project-sections";
+import { newVerificationKey } from "@/lib/verification";
 import { OverviewActivity } from "./activity-timeline";
-import {
-  EmptyState,
-  LoadingStatus,
-  EvidenceTag,
-  Metric,
-  Modal,
-  PageHeading,
-  Panel,
-} from "./ui";
-type Data = ProjectData;
-type Collection = keyof Data;
-type Editor = {
-  resource: Collection;
-  id?: string;
-  verification?: boolean;
-} | null;
+import { WorkspaceBoard, formatDue } from "./workspace-board";
+import { WorkspaceNotes, noteItems, noteTypeLabel, type NoteItem } from "./workspace-notes";
+import { WorkspaceDocs } from "./workspace-docs";
+import { EmptyState, EvidenceTag, LoadingStatus, Metric, Modal, PageHeading, Panel } from "./ui";
+
+type Collection = keyof ProjectData;
+type AnyRecord = Task | Milestone | Log | Document | Report;
+// What the editor is for. A note's type decides where it is stored: a
+// development day is a development log; verification and review notes are
+// project documents. newNote lets the type be chosen while creating.
+type Editor = { resource: Collection; id?: string; noteType?: NoteType; newNote?: boolean } | null;
 const labels: Record<Collection, string> = {
   tasks: "task",
   milestones: "milestone",
-  development_logs: "development note",
+  development_logs: "development day",
   project_documents: "document",
   saved_reports: "report",
 };
+const noteResource = (type: NoteType): Collection => (type === "days" ? "development_logs" : "project_documents");
+const editorLabel = (editor: NonNullable<Editor>) =>
+  editor.noteType ? noteTypeLabel[editor.noteType].toLowerCase() : labels[editor.resource];
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const statusTone = { Active: "success", Paused: "warning", Completed: "cyan", Unspecified: "neutral" } as const;
+
 export function SavedWorkspace({
   project,
   records,
   section,
-  sections,
+  noteFilter: initialNoteFilter,
 }: {
   project: Project;
   records: ProjectRecords;
-  section: string;
-  sections: {
-    key: string;
-    label: string;
-    slug: string;
-  }[];
+  section: ProjectSectionKey;
+  noteFilter: NoteFilter;
 }) {
+  const { account } = useDemo();
   const { data, loaded, loading, error: loadError, load } = records;
   const [actionError, setError] = useState("");
   const error = loadError || actionError;
@@ -73,6 +55,7 @@ export function SavedWorkspace({
     await load();
   }, [load]);
   const [message, setMessage] = useState("");
+  const [noteFilter, setNoteFilter] = useState(initialNoteFilter);
   const [editor, setEditor] = useState<Editor>(null);
   const [form, setForm] = useState({
     title: "",
@@ -83,7 +66,6 @@ export function SavedWorkspace({
     kind: "note",
     evidence: "",
   });
-  const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const savingLock = useRef(false);
@@ -92,54 +74,39 @@ export function SavedWorkspace({
   const closeEditor = useCallback(() => {
     if (!savingLock.current) setEditor(null);
   }, []);
-  const counts = useMemo(
-    () =>
-      boardColumns.map((name) => ({
-        name,
-        count: data.tasks.filter((task) => task.column_name === name).length,
-      })),
-    [data.tasks],
-  );
-  const completed = data.tasks.filter(
-    (task) => task.column_name === "Verified",
-  ).length;
-  const completedMilestones = data.milestones.filter(
-    (milestone) => milestone.completed_at,
-  ).length;
-  const selected = sections.find((item) => item.key === section);
-  const openEditor = (
-    resource: Collection,
-    record?: Task | Milestone | Log | Document | Report,
-    verification = false,
-  ) => {
+  const selected = findProjectSection(section);
+  const openEditor = (target: NonNullable<Editor>, record?: AnyRecord) => {
+    const has = (key: string) => record !== undefined && key in record;
     setForm({
       title: record?.title ?? "",
-      description:
-        "description" in (record ?? {}) ? (record as Task).description : "",
-      body:
-        "body" in (record ?? {})
-          ? (record as Log).body
-          : "body_markdown" in (record ?? {})
-            ? (record as Document).body_markdown
+      description: has("description") ? (record as Task).description : "",
+      body: has("body") ? (record as Log).body : has("body_markdown") ? (record as Document).body_markdown : "",
+      date: has("target_date")
+        ? ((record as Milestone).target_date ?? "")
+        : has("occurred_on")
+          ? ((record as Log).occurred_on ?? "")
+          : has("due_at")
+            ? (formatDue((record as Task).due_at)?.day ?? "")
             : "",
-      date:
-        "target_date" in (record ?? {})
-          ? ((record as Milestone).target_date ?? "")
-          : "occurred_on" in (record ?? {})
-            ? ((record as Log).occurred_on ?? "")
-            : "",
-      column:
-        "column_name" in (record ?? {})
-          ? (record as Task).column_name
-          : "Planned",
-      kind: "kind" in (record ?? {}) ? (record as Document).kind : "note",
-      evidence:
-        "evidence_state" in (record ?? {})
-          ? ((record as Log).evidence_state ?? "")
-          : "",
+      column: has("column_name") ? (record as Task).column_name : "Planned",
+      kind: has("kind") ? (record as Document).kind : "note",
+      evidence: has("evidence_state") ? ((record as Log).evidence_state ?? "") : "",
     });
     setFormError("");
-    setEditor({ resource, id: record?.id, verification });
+    setEditor({ ...target, id: record?.id });
+  };
+  const editNote = (item: NoteItem) => openEditor({ resource: noteResource(item.type), noteType: item.type }, item.record);
+  const newNote = () => {
+    const type = noteFilter === "all" ? "days" : noteFilter;
+    openEditor({ resource: noteResource(type), noteType: type, newNote: true });
+  };
+  const changeNoteFilter = (filter: NoteFilter) => {
+    setNoteFilter(filter);
+    // Kept in the address, so the filtered list can be bookmarked or shared.
+    const url = new URL(window.location.href);
+    if (filter === "all") url.searchParams.delete("type");
+    else url.searchParams.set("type", filter);
+    window.history.replaceState(null, "", url);
   };
   const payload = () => {
     if (!editor) return null;
@@ -149,34 +116,18 @@ export function SavedWorkspace({
         ...common,
         description: form.description,
         column_name: form.column,
+        // Midday UTC, so the day is the same in every time zone.
+        due_at: form.date ? `${form.date}T12:00:00Z` : null,
       };
     if (editor.resource === "milestones")
-      return {
-        ...common,
-        description: form.description,
-        target_date: form.date || null,
-      };
+      return { ...common, description: form.description, target_date: form.date || null };
     if (editor.resource === "development_logs")
-      return {
-        ...common,
-        body: form.body,
-        occurred_on: form.date || null,
-        evidence_state: form.evidence || null,
-      };
-    if (editor.resource === "project_documents" && editor.verification)
-      return {
-        ...common,
-        body_markdown: form.body,
-        kind: "note",
-        ...(editor.id ? {} : { source_key: newVerificationKey() }),
-      };
-    if (editor.resource === "project_documents")
-      return { ...common, body_markdown: form.body, kind: form.kind };
-    return {
-      ...common,
-      body_markdown: form.body,
-      source_note: "User-authored from saved DevTrack records",
-    };
+      return { ...common, body: form.body, occurred_on: form.date || null, evidence_state: form.evidence || null };
+    if (editor.noteType === "verification")
+      return { ...common, body_markdown: form.body, kind: "note", ...(editor.id ? {} : { source_key: newVerificationKey() }) };
+    if (editor.noteType === "review") return { ...common, body_markdown: form.body, kind: "review" };
+    if (editor.resource === "project_documents") return { ...common, body_markdown: form.body, kind: form.kind };
+    return { ...common, body_markdown: form.body, source_note: "User-authored from saved DevTrack records" };
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -186,20 +137,11 @@ export function SavedWorkspace({
       setSaving(true);
       setFormError("");
       try {
-        await dataRequest(
-          current.resource,
-          current.id ? "PATCH" : "POST",
-          payload(),
-          current.id ? { id: current.id } : undefined,
-        );
+        await dataRequest(current.resource, current.id ? "PATCH" : "POST", payload(), current.id ? { id: current.id } : undefined);
         // Success: clear the form and close it. On failure the text stays.
         setForm((value) => ({ ...value, title: "", body: "" }));
         setEditor(null);
-        setMessage(
-          current.verification
-            ? "Verification note saved."
-            : `${labels[current.resource]} saved.`,
-        );
+        setMessage(`${capitalize(editorLabel(current))} saved.`);
         await reload();
       } catch (cause) {
         setFormError(cause instanceof Error ? cause.message : "Could not save.");
@@ -208,104 +150,66 @@ export function SavedWorkspace({
       }
     });
   };
-  const remove = async (resource: Collection, id: string) => {
-    if (!window.confirm(`Delete this ${labels[resource]}?`)) return;
+  const remove = async (resource: Collection, id: string, label = labels[resource]) => {
+    if (!window.confirm(`Delete this ${label}?`)) return;
     try {
       await dataRequest(resource, "DELETE", undefined, { id });
-      setMessage(`${labels[resource]} deleted.`);
+      setMessage(`${capitalize(label)} deleted.`);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete.");
     }
   };
-  const patch = async (
-    resource: Collection,
-    id: string,
-    input: Record<string, unknown>,
-  ) => {
+  const patch = async (resource: Collection, id: string, input: Record<string, unknown>, done: string) => {
     try {
       await dataRequest(resource, "PATCH", input, { id });
-      setMessage(`${labels[resource]} updated.`);
+      setMessage(done);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update.");
     }
   };
-  const exportReport = (report: Report) => {
-    const file = new Blob([`# ${report.title}\n\n${report.body_markdown}\n`], {
-      type: "text/markdown;charset=utf-8",
-    });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${
-      report.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "report"
-    }.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const moveTask = (task: Task, column: BoardColumn) =>
+    patch(
+      "tasks",
+      task.id,
+      { column_name: column, completed_at: column === "Verified" ? new Date().toISOString() : null },
+      `${task.title} moved to ${column}.`,
+    );
+
+  const verified = data.tasks.filter((task) => task.column_name === "Verified").length;
+  const completedMilestones = data.milestones.filter((milestone) => milestone.completed_at).length;
+  const action: Partial<Record<ProjectSectionKey, ReactNode>> = {
+    board: (
+      <button className="btn btn-primary" onClick={() => openEditor({ resource: "tasks" })}>
+        <Plus size={14} aria-hidden="true" /> New task
+      </button>
+    ),
+    notes: (
+      <button className="btn btn-primary" onClick={newNote}>
+        <Plus size={14} aria-hidden="true" /> New note
+      </button>
+    ),
   };
-  const filteredTasks = data.tasks.filter((task) =>
-    `${task.title} ${task.description}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+  const deadline = formatDeadline(project.deadline);
+
   return (
     <>
-      <PageHeading
-        eyebrow={`DevTrack / ${project.name}`}
-        title={selected?.label ?? "Project"}
-        description={
-          project.kind === "populated"
-            ? "Saved Sofra snapshot. Repository status is not synchronized."
-            : "Saved project workspace."
-        }
-        action={
-          section === "board" ? (
-            <button
-              className="btn btn-primary"
-              onClick={() => openEditor("tasks")}
-            >
-              <Plus size={14} /> New task
-            </button>
-          ) : section === "days" ? (
-            <button
-              className="btn btn-primary"
-              onClick={() => openEditor("development_logs")}
-            >
-              <Plus size={14} /> New note
-            </button>
-          ) : section === "reports" ? (
-            <button
-              className="btn btn-primary"
-              onClick={() => openEditor("saved_reports")}
-            >
-              <Plus size={14} /> New report
-            </button>
-          ) : undefined
-        }
-      />
-      <div className="tabs" role="navigation" aria-label="Project sections">
-        {sections.map((item) => (
-          <Link
-            className={`tab ${item.key === section ? "tab-active" : ""}`}
-            key={item.key}
-            href={projectHref(project.id, item.slug)}
-            aria-current={item.key === section ? "page" : undefined}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </div>
-      {loading && section !== "tests" && (
-        <LoadingStatus>Loading saved records…</LoadingStatus>
+      {section === "overview" ? (
+        <div className="project-header">
+          <PageHeading title={project.name} description={project.description || undefined} />
+          <dl className="project-facts">
+            <div><dt>Status</dt><dd><EvidenceTag tone={statusTone[project.status]}>{project.status.toUpperCase()}</EvidenceTag></dd></div>
+            {project.stack && <div><dt>Stack</dt><dd><Layers size={13} aria-hidden="true" />{project.stack}</dd></div>}
+            <div><dt>Deadline</dt><dd><CalendarDays size={13} aria-hidden="true" />{deadline ?? "None set"}</dd></div>
+          </dl>
+        </div>
+      ) : (
+        <PageHeading title={selected?.label ?? "Project"} action={action[section]} />
       )}
-      {!loaded && loading && section !== "tests" && (
-        <SectionSkeleton section={section} />
-      )}
-      {error && section !== "tests" && (
+      {loading && <LoadingStatus>Loading project records…</LoadingStatus>}
+      {!loaded && loading && <SectionSkeleton section={section} />}
+      {error && (
         <p role="alert" className="blocked my-4">
           {error}{" "}
           <button className="btn" onClick={() => void reload()}>
@@ -323,663 +227,165 @@ export function SavedWorkspace({
           {section === "overview" && (
             <>
               <div className="metrics-strip">
-                <Metric
-                  label="Tasks"
-                  value={String(data.tasks.length)}
-                  note="Saved records"
-                />
-                <Metric
-                  label="Verified tasks"
-                  value={String(completed)}
-                  note="Current board status"
-                  tone="success"
-                />
-                <Metric
-                  label="Milestones"
-                  value={`${completedMilestones}/${data.milestones.length}`}
-                  note="Completed / total"
-                />
-                <Metric
-                  label="Development notes"
-                  value={String(data.development_logs.length)}
-                  note="Saved entries"
-                />
+                <Metric label="Tasks" value={String(data.tasks.length)} />
+                <Metric label="Verified tasks" value={String(verified)} tone="success" />
+                <Metric label="Milestones done" value={`${completedMilestones} / ${data.milestones.length}`} />
+                <Metric label="Notes" value={String(noteItems(data).length)} />
               </div>
-              <div className="dashboard-grid">
-                <Panel
-                  title="Task status distribution"
-                  subtitle="Current saved tasks"
-                >
-                  {data.tasks.length ? (
-                    <div
-                      className="h-[250px]"
-                      role="img"
-                      aria-label={counts
-                        .map((item) => `${item.name}: ${item.count}`)
-                        .join(", ")}
-                    >
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={counts}
-                          margin={{ top: 10, right: 10, bottom: 30, left: -20 }}
-                        >
-                          <CartesianGrid stroke="#30343b" vertical={false} />
-                          <XAxis
-                            dataKey="name"
-                            tick={{ fill: "#9ca3af", fontSize: 10 }}
-                            angle={-24}
-                            textAnchor="end"
-                          />
-                          <YAxis
-                            allowDecimals={false}
-                            tick={{ fill: "#9ca3af", fontSize: 10 }}
-                          />
-                          <Tooltip
-                            contentStyle={{
-                              background: "#1d2127",
-                              border: "1px solid #3b4149",
-                              color: "#fff",
-                            }}
-                          />
-                          <Bar
-                            dataKey="count"
-                            fill="#48d6ca"
-                            radius={[3, 3, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  ) : (
-                    <EmptyState
-                      title="No task data"
-                      description="Create a task to see its current status."
-                      compact
-                    />
-                  )}
-                </Panel>
-                <Panel
-                  title="Milestones"
-                  action={
-                    <button
-                      className="btn"
-                      onClick={() => openEditor("milestones")}
-                    >
-                      <Plus size={13} /> Add
-                    </button>
-                  }
-                >
-                  {data.milestones.length ? (
-                    data.milestones.map((item) => (
-                      <div className="detail-row" key={item.id}>
-                        <span>
-                          {item.title}
-                          <small className="muted ml-2 whitespace-nowrap">
-                            {item.target_date ?? "No target"}
-                          </small>
-                        </span>
-                        <div className="flex gap-2">
-                          <button
-                            className="btn"
-                            onClick={() =>
-                              void patch("milestones", item.id, {
-                                completed_at: item.completed_at
-                                  ? null
-                                  : new Date().toISOString(),
-                              })
-                            }
-                          >
-                            {item.completed_at ? "Completed" : "Mark complete"}
-                            <span className="sr-only">
-                              {item.completed_at
-                                ? `: ${item.title}. Select to reopen.`
-                                : ` ${item.title}`}
-                            </span>
-                          </button>
-                          <button
-                            className="icon-button"
-                            aria-label={`Edit ${item.title}`}
-                            onClick={() => openEditor("milestones", item)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            className="icon-button"
-                            aria-label={`Delete ${item.title}`}
-                            onClick={() => void remove("milestones", item.id)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <EmptyState
-                      title="No milestones"
-                      description="Add a milestone to track a target."
-                      compact
-                    />
-                  )}
-                </Panel>
-              </div>
-              <div className="dashboard-grid mt-5">
-                <Panel title="Upcoming deadline">
-                  <p className="secondary">
-                    {formatDeadline(project.deadline) ?? "No deadline set"}
-                  </p>
-                </Panel>
-                <Panel title="Development activity">
-                  <p className="secondary">
-                    {data.development_logs.length
-                      ? `${data.development_logs.length} saved development notes`
-                      : "No dated activity has been recorded."}
-                  </p>
-                </Panel>
-              </div>
-              <OverviewActivity projectId={project.id} saved={data} savedError={error} />
-            </>
-          )}
-          {section === "board" && (
-            <>
-              <div className="toolbar">
-                <label className="sr-only" htmlFor="saved-board-search">
-                  Search tasks
-                </label>
-                <div className="relative">
-                  <Search size={15} className="muted absolute left-3 top-2.5" />
-                  <input
-                    id="saved-board-search"
-                    className="input !pl-9"
-                    placeholder="Search tasks"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </div>
-              </div>
-              <nav
-                className="mobile-column-jump"
-                aria-label="Jump to board column"
-              >
-                {boardColumns.map((column, index) => (
-                  <a
-                    className="btn"
-                    key={column}
-                    href={`#board-column-${index}`}
-                  >
-                    {column}
-                  </a>
-                ))}
-              </nav>
-              {/* Focusable so keyboard users can scroll the columns sideways,
-                  even when the board has no cards to tab to. */}
-              <div
-                className="kanban-scroll"
-                role="region"
-                aria-label="Task board columns"
-                tabIndex={0}
-              >
-                <div className="kanban">
-                  {boardColumns.map((column, index) => (
-                    <section
-                      className="kanban-column"
-                      key={column}
-                      id={`board-column-${index}`}
-                      aria-label={`${column}, ${filteredTasks.filter((task) => task.column_name === column).length} tasks`}
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const id = event.dataTransfer.getData("text/plain");
-                        if (id)
-                          void patch("tasks", id, {
-                            column_name: column,
-                            completed_at:
-                              column === "Verified"
-                                ? new Date().toISOString()
-                                : null,
-                          });
-                      }}
-                    >
-                      <h2 className="kanban-heading">
-                        {column}
-                        <span>
-                          {
-                            filteredTasks.filter(
-                              (task) => task.column_name === column,
-                            ).length
-                          }
-                        </span>
-                      </h2>
-                      {filteredTasks
-                        .filter((task) => task.column_name === column)
-                        .map((task) => (
-                          <article
-                            key={task.id}
-                            className="kanban-card"
-                            draggable
-                            onDragStart={(event) =>
-                              event.dataTransfer.setData("text/plain", task.id)
-                            }
-                          >
-                            <h3>{task.title}</h3>
-                            <p>{task.description || "No description"}</p>
-                            <label className="field mt-3">
-                              <span className="sr-only">Move {task.title}</span>
-                              <select
-                                className="select"
-                                value={task.column_name}
-                                onChange={(event) =>
-                                  void patch("tasks", task.id, {
-                                    column_name: event.target.value,
-                                    completed_at:
-                                      event.target.value === "Verified"
-                                        ? new Date().toISOString()
-                                        : null,
-                                  })
-                                }
-                              >
-                                {boardColumns.map((name) => (
-                                  <option key={name}>{name}</option>
-                                ))}
-                              </select>
-                            </label>
-                            <div className="flex gap-2 mt-3">
-                              <button
-                                className="btn"
-                                onClick={() => openEditor("tasks", task)}
-                              >
-                                Edit<span className="sr-only"> {task.title}</span>
-                              </button>
-                              <button
-                                className="btn"
-                                onClick={() => void remove("tasks", task.id)}
-                              >
-                                Delete<span className="sr-only"> {task.title}</span>
-                              </button>
-                            </div>
-                          </article>
-                        ))}
-                      {!filteredTasks.some(
-                        (task) => task.column_name === column,
-                      ) && <p className="kanban-empty">No tasks</p>}
-                    </section>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-          {section === "days" && (
-            <Panel
-              title="Development log"
-              subtitle="Dated entries and evidence states"
-            >
-              {data.development_logs.length ? (
-                data.development_logs.map((item) => (
-                  <article className="detail-row" key={item.id}>
-                    <div>
-                      <h3>{item.title}</h3>
-                      <p className="secondary text-[12px]">{item.body}</p>
-                      <small className="muted">
-                        {item.occurred_on ?? "Undated"}
-                      </small>{" "}
-                      {item.evidence_state && (
-                        <EvidenceTag tone="success">
-                          {item.evidence_state}
-                        </EvidenceTag>
-                      )}
-                      {safeExternalHref(item.source_url) && (
-                        <a
-                          className="inline-link ml-2"
-                          href={safeExternalHref(item.source_url)!}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Evidence link
-                          <span className="sr-only"> for {item.title} (opens in new tab)</span>
-                        </a>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        className="btn"
-                        onClick={() => openEditor("development_logs", item)}
-                      >
-                        Edit<span className="sr-only"> {item.title}</span>
-                      </button>
-                      <button
-                        className="btn"
-                        onClick={() => void remove("development_logs", item.id)}
-                      >
-                        Delete<span className="sr-only"> {item.title}</span>
-                      </button>
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <EmptyState
-                  title="No development notes"
-                  description="Record a day of work with its evidence state."
-                />
-              )}
-            </Panel>
-          )}
-          {section === "architecture" && (
-            <Panel
-              title="Project documentation"
-              subtitle="Architecture, API and review notes"
-              action={
-                <button
-                  className="btn"
-                  onClick={() => openEditor("project_documents")}
-                >
-                  <Plus size={13} /> Add document
-                </button>
-              }
-            >
-              {data.project_documents.some(isArchitectureDocument) ? (
-                data.project_documents
-                  .filter(isArchitectureDocument)
-                  .map((item) => (
-                    <article className="detail-row" key={item.id}>
-                      <div>
-                        <h3>{item.title}</h3>
-                        <EvidenceTag>{item.kind.toUpperCase()}</EvidenceTag>
-                        <p className="secondary whitespace-pre-wrap text-[12px]">
-                          {item.body_markdown}
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          className="btn"
-                          onClick={() => openEditor("project_documents", item)}
-                        >
-                          Edit<span className="sr-only"> {item.title}</span>
-                        </button>
-                        <button
-                          className="btn"
-                          onClick={() =>
-                            void remove("project_documents", item.id)
-                          }
-                        >
-                          Delete<span className="sr-only"> {item.title}</span>
-                        </button>
-                      </div>
-                    </article>
-                  ))
-              ) : (
-                <EmptyState
-                  title="No architecture notes"
-                  description="Add a document to capture decisions or endpoints."
-                />
-              )}
-            </Panel>
-          )}
-          {section === "reports" && (
-            <div className="dashboard-grid">
-              <Panel title="Saved reports" subtitle="User-authored Markdown">
-                {data.saved_reports.length ? (
-                  data.saved_reports.map((item) => (
-                    <article key={item.id} className="detail-row">
-                      <div>
-                        <h3>{item.title}</h3>
-                        <small className="muted">
-                          {new Date(item.created_at).toLocaleDateString()}
-                        </small>
-                        <p className="secondary whitespace-pre-wrap text-[12px]">
-                          {item.body_markdown}
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          className="btn"
-                          onClick={() => exportReport(item)}
-                        >
-                          <Download size={13} aria-hidden="true" /> Markdown
-                          <span className="sr-only"> download of {item.title}</span>
-                        </button>
-                        <button
-                          className="btn"
-                          onClick={() => openEditor("saved_reports", item)}
-                        >
-                          Edit<span className="sr-only"> {item.title}</span>
-                        </button>
-                        <button
-                          className="btn"
-                          onClick={() => void remove("saved_reports", item.id)}
-                        >
-                          Delete<span className="sr-only"> {item.title}</span>
-                        </button>
-                      </div>
-                    </article>
-                  ))
-                ) : (
-                  <EmptyState
-                    title="No reports saved"
-                    description="Create a report from your known project facts and notes."
-                  />
-                )}
-              </Panel>
               <Panel
-                title="Review notes"
+                title="Milestones"
                 action={
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      openEditor("project_documents");
-                      setForm((current) => ({ ...current, kind: "review" }));
-                    }}
-                  >
-                    <Plus size={13} /> Add note
+                  <button className="btn" onClick={() => openEditor({ resource: "milestones" })}>
+                    <Plus size={13} aria-hidden="true" /> Add
                   </button>
                 }
               >
-                {data.project_documents.filter(isReviewNote).length ? (
-                  data.project_documents
-                    .filter(isReviewNote)
-                    .map((item) => (
-                      <div key={item.id} className="detail-row">
-                        <span>{item.title}</span>
+                {data.milestones.length ? (
+                  data.milestones.map((item) => (
+                    <div className="detail-row" key={item.id}>
+                      <span>
+                        {item.title}
+                        <small className="muted ml-2 whitespace-nowrap">{item.target_date ?? "No target"}</small>
+                      </span>
+                      <div className="flex gap-2">
                         <button
                           className="btn"
-                          onClick={() => openEditor("project_documents", item)}
+                          onClick={() =>
+                            void patch(
+                              "milestones",
+                              item.id,
+                              { completed_at: item.completed_at ? null : new Date().toISOString() },
+                              item.completed_at ? "Milestone reopened." : "Milestone completed.",
+                            )
+                          }
                         >
-                          Edit<span className="sr-only"> {item.title}</span>
+                          {item.completed_at ? "Completed" : "Mark complete"}
+                          <span className="sr-only">
+                            {item.completed_at ? `: ${item.title}. Select to reopen.` : ` ${item.title}`}
+                          </span>
+                        </button>
+                        <button className="icon-button" aria-label={`Edit ${item.title}`} onClick={() => openEditor({ resource: "milestones" }, item)}>
+                          Edit
+                        </button>
+                        <button className="icon-button" aria-label={`Delete ${item.title}`} onClick={() => void remove("milestones", item.id)}>
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
-                    ))
+                    </div>
+                  ))
                 ) : (
-                  <EmptyState
-                    title="No review notes"
-                    description="Capture mentor feedback or questions here."
-                    compact
-                  />
+                  <EmptyState title="No milestones" description="Add a milestone to track a target." compact />
                 )}
               </Panel>
-            </div>
+              <OverviewActivity projectId={project.id} saved={data} savedError={error} github={account.github} />
+            </>
+          )}
+          {section === "board" && (
+            <WorkspaceBoard
+              tasks={data.tasks}
+              onMove={moveTask}
+              onEdit={(task) => openEditor({ resource: "tasks" }, task)}
+              onDelete={(task) => void remove("tasks", task.id)}
+            />
+          )}
+          {section === "notes" && (
+            <WorkspaceNotes
+              data={data}
+              filter={noteFilter}
+              onFilter={changeNoteFilter}
+              onEdit={editNote}
+              onDelete={(item) => void remove(noteResource(item.type), item.record.id, noteTypeLabel[item.type].toLowerCase())}
+            />
+          )}
+          {section === "docs" && (
+            <WorkspaceDocs
+              data={data}
+              onNewDocument={() => openEditor({ resource: "project_documents" })}
+              onNewReport={() => openEditor({ resource: "saved_reports" })}
+              onEditDocument={(item) => openEditor({ resource: "project_documents" }, item)}
+              onEditReport={(item) => openEditor({ resource: "saved_reports" }, item)}
+              onDeleteDocument={(item) => void remove("project_documents", item.id)}
+              onDeleteReport={(item) => void remove("saved_reports", item.id)}
+            />
           )}
         </>
       )}
-      {section === "tests" && (
-        <div className="dashboard-grid">
-          <CiRuns projectId={project.id} />
-          <Panel
-            title="Verification notes"
-            subtitle="Saved by hand. Review notes stay in Mentor Reports."
-            action={
-              <button
-                className="btn"
-                type="button"
-                disabled={loading || saving}
-                onClick={() => openEditor("project_documents", undefined, true)}
-              >
-                <Plus size={13} /> {saving ? "Saving…" : "Add verification note"}
-              </button>
-            }
-          >
-            {loading ? (
-              <p role="status" className="muted text-[11px]">
-                Loading verification notes…
-              </p>
-            ) : error ? (
-              <p role="alert" className="blocked text-[11px]">
-                {error}{" "}
-                <button className="btn" onClick={() => void reload()}>
-                  Retry
-                </button>
-              </p>
-            ) : data.project_documents.filter(isVerificationNote).length ? (
-              data.project_documents.filter(isVerificationNote).map((item) => (
-                <article className="detail-row" key={item.id}>
-                  <div>
-                    <h3>{item.title}</h3>
-                    <small className="muted">
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </small>
-                    <p className="secondary whitespace-pre-wrap text-[12px]">
-                      {item.body_markdown}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      className="btn"
-                      onClick={() => openEditor("project_documents", item, true)}
-                    >
-                      Edit<span className="sr-only"> {item.title}</span>
-                    </button>
-                    <button
-                      className="btn"
-                      onClick={() => void remove("project_documents", item.id)}
-                    >
-                      Delete<span className="sr-only"> {item.title}</span>
-                    </button>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <EmptyState
-                compact
-                title="No verification notes"
-                description="Add a note when you check a test run, command output or manual test by hand."
-              />
-            )}
-          </Panel>
-        </div>
-      )}
       <Modal
         open={editor !== null}
-        title={`${editor?.id ? "Edit" : "New"} ${editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}`}
-        description="This record is saved to your account."
+        title={editor ? `${editor.id ? "Edit" : "New"} ${editor.newNote ? "note" : editorLabel(editor)}` : "Record"}
         onClose={closeEditor}
       >
-        <form
-          className="modal-content form-grid"
-          onSubmit={(event) => void save(event)}
-          onInput={() => setFormError("")}
-        >
-          <label className="field form-wide">
-            Title{" "}
-            <input
-              className="input"
-              value={form.title}
-              onChange={(event) =>
-                setForm({ ...form, title: event.target.value })
-              }
-              required
-              maxLength={160}
-            />
-          </label>
-          {(editor?.resource === "tasks" ||
-            editor?.resource === "milestones") && (
+        <form className="modal-content form-grid" onSubmit={(event) => void save(event)} onInput={() => setFormError("")}>
+          {editor?.newNote && editor.noteType && (
             <label className="field form-wide">
-              Description{" "}
-              <textarea
-                className="textarea"
-                rows={3}
-                maxLength={4000}
-                value={form.description}
-                onChange={(event) =>
-                  setForm({ ...form, description: event.target.value })
-                }
-              />
+              Type{" "}
+              <select
+                className="select"
+                value={editor.noteType}
+                onChange={(event) => {
+                  const type = event.target.value as NoteType;
+                  setEditor({ ...editor, noteType: type, resource: noteResource(type) });
+                }}
+              >
+                {(Object.keys(noteTypeLabel) as NoteType[]).map((type) => (
+                  <option key={type} value={type}>{noteTypeLabel[type]}</option>
+                ))}
+              </select>
             </label>
           )}
-          {(editor?.resource === "development_logs" ||
-            editor?.resource === "project_documents" ||
-            editor?.resource === "saved_reports") && (
+          <label className="field form-wide">
+            Title{" "}
+            <input className="input" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required maxLength={160} />
+          </label>
+          {(editor?.resource === "tasks" || editor?.resource === "milestones") && (
+            <label className="field form-wide">
+              Description{" "}
+              <textarea className="textarea" rows={3} maxLength={4000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+            </label>
+          )}
+          {(editor?.resource === "development_logs" || editor?.resource === "project_documents" || editor?.resource === "saved_reports") && (
             <label className="field form-wide">
               {editor.resource === "saved_reports" ? "Markdown report" : "Body"}{" "}
               <textarea
                 className="textarea"
                 rows={8}
-                maxLength={
-                  editor.resource === "development_logs" ? 12000 : 100000
-                }
+                maxLength={editor.resource === "development_logs" ? 12000 : 100000}
                 required={editor.resource === "saved_reports"}
                 value={form.body}
-                onChange={(event) =>
-                  setForm({ ...form, body: event.target.value })
-                }
+                onChange={(event) => setForm({ ...form, body: event.target.value })}
               />
             </label>
           )}
           {editor?.resource === "tasks" && (
             <label className="field">
               Column{" "}
-              <select
-                className="select"
-                value={form.column}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    column: event.target.value as BoardColumn,
-                  })
-                }
-              >
+              <select className="select" value={form.column} onChange={(event) => setForm({ ...form, column: event.target.value as BoardColumn })}>
                 {boardColumns.map((name) => (
                   <option key={name}>{name}</option>
                 ))}
               </select>
             </label>
           )}
-          {(editor?.resource === "milestones" ||
-            editor?.resource === "development_logs") && (
+          {(editor?.resource === "tasks" || editor?.resource === "milestones" || editor?.resource === "development_logs") && (
             <label className="field">
-              {editor.resource === "milestones" ? "Target date" : "Occurred on"}{" "}
-              <input
-                className="input"
-                type="date"
-                value={form.date}
-                onChange={(event) =>
-                  setForm({ ...form, date: event.target.value })
-                }
-              />
+              {editor.resource === "tasks" ? "Due date" : editor.resource === "milestones" ? "Target date" : "Occurred on"}{" "}
+              <input className="input" type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} />
             </label>
           )}
-          {editor?.resource === "project_documents" && !editor.verification && (
+          {editor?.resource === "project_documents" && !editor.noteType && (
             <label className="field">
               Document type{" "}
-              <select
-                className="select"
-                value={form.kind}
-                onChange={(event) =>
-                  setForm({ ...form, kind: event.target.value })
-                }
-              >
+              <select className="select" value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value })}>
                 <option value="note">Note</option>
                 <option value="api">API</option>
                 <option value="architecture">Architecture</option>
-                <option value="review">Review</option>
               </select>
             </label>
           )}
           {editor?.resource === "development_logs" && (
             <label className="field">
               Evidence state{" "}
-              <select
-                className="select"
-                value={form.evidence}
-                onChange={(event) =>
-                  setForm({ ...form, evidence: event.target.value })
-                }
-              >
+              <select className="select" value={form.evidence} onChange={(event) => setForm({ ...form, evidence: event.target.value })}>
                 <option value="">Unspecified</option>
                 <option value="implemented">Implemented</option>
                 <option value="verified">Verified</option>
@@ -989,26 +395,16 @@ export function SavedWorkspace({
             </label>
           )}
           <div className="form-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={closeEditor}
-              disabled={saving}
-            >
+            <button type="button" className="btn" onClick={closeEditor} disabled={saving}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Check size={14} />{" "}
-              {saving
-                ? "Saving…"
-                : editor?.verification && !editor.id
-                  ? "Add note"
-                  : "Save"}
+              <Check size={14} aria-hidden="true" /> {saving ? "Saving…" : "Save"}
             </button>
           </div>
           {saving && (
             <p role="status" className="muted form-wide text-[11px]">
-              Saving {editor?.verification ? "verification note" : editor ? labels[editor.resource] : "record"}…
+              Saving {editor ? editorLabel(editor) : "record"}…
             </p>
           )}
           {formError && !saving && (

@@ -23,6 +23,7 @@ beforeEach(() => {
   state.rpcCalls = 0;
   process.env.DEVTRACK_DEMO_EMAIL = demo.email;
   delete process.env.DEVTRACK_SOFRA_IMPORT;
+  delete process.env.GITHUB_TOKEN;
 });
 afterEach(() => {
   process.env = { ...env };
@@ -36,14 +37,22 @@ describe("GET /api/account", () => {
   it("flags the demo and never offers it the Sofra import", async () => {
     process.env.DEVTRACK_SOFRA_IMPORT = "enabled";
     state.user = demo;
-    expect(await (await GET()).json()).toEqual({ data: { demo: true, sofraImport: false } });
+    expect(await (await GET()).json()).toEqual({ data: { demo: true, sofraImport: false, github: false } });
     state.user = member;
-    expect(await (await GET()).json()).toEqual({ data: { demo: false, sofraImport: true } });
+    expect(await (await GET()).json()).toEqual({ data: { demo: false, sofraImport: true, github: false } });
   });
 
   it("hides the Sofra import unless it is enabled", async () => {
     state.user = member;
-    expect(await (await GET()).json()).toEqual({ data: { demo: false, sofraImport: false } });
+    expect(await (await GET()).json()).toEqual({ data: { demo: false, sofraImport: false, github: false } });
+  });
+
+  it("says whether GitHub can be read, without returning the token", async () => {
+    state.user = member;
+    process.env.GITHUB_TOKEN = "github_pat_example";
+    const body = await (await GET()).text();
+    expect(JSON.parse(body)).toEqual({ data: { demo: false, sofraImport: false, github: true } });
+    expect(body).not.toContain("github_pat_example");
   });
 });
 

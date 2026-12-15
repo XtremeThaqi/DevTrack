@@ -8,7 +8,7 @@ import { sofraFacts } from "@/lib/mock-data";
 
 export function SofraOverview() {
   return <>
-    <PageHeading eyebrow="Sofra / Project 02" title="Project overview" description="Delivery, verification, and open review evidence in one place." action={<Link className="btn" href="/projects/sofra/reports">View report <ArrowRight size={14} /></Link>} />
+    <PageHeading title="Project overview" description="Delivery, verification, and open review evidence in one place." action={<Link className="btn" href="/projects/sofra/docs">View report <ArrowRight size={14} /></Link>} />
     <div className="metrics-strip"><Metric label="Delivery milestone" value="Day 3" note="Implementation complete" tone="success" /><Metric label="Pull request" value="#3" note="Open · unmerged at last report" tone="cyan" /><Metric label="Tests" value="37" note="Passed in each database" tone="success" /><Metric label="CI jobs" value="03" note="Passed in latest report" tone="success" /></div>
     <div className="dashboard-grid"><div className="dashboard-stack">
       <Panel title="Delivery status" subtitle="States are evidence-specific"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="section-caption mb-2">Current known milestone</p><h3 className="text-[16px] font-semibold">Day 3 · authentication and authorization</h3><p className="secondary mt-2 text-[11px]">Implemented; pull request open and not merged at last report.</p></div><EvidenceTag tone="warning">PR OPEN</EvidenceTag></div><div className="mt-5 flex flex-wrap gap-2 border-t border-hairline pt-4"><EvidenceTag tone="success">IMPLEMENTED</EvidenceTag><EvidenceTag>REVIEW UNKNOWN</EvidenceTag><EvidenceTag tone="warning">UNMERGED</EvidenceTag></div></Panel>

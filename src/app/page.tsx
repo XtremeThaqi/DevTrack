@@ -12,7 +12,7 @@ export default function HomePage() {
   if (configured) return <SavedHome />;
   const sessionCount = projects.filter((project) => project.kind === "session" && !project.archived).length;
   return <>
-    <PageHeading eyebrow="DevTrack / Home" title="Development, at a glance" description="A focused view across your project work." action={<Link className="btn" href="/projects">Browse projects <ArrowRight size={14} /></Link>} />
+    <PageHeading title="Development, at a glance" description="A focused view across your project work." action={<Link className="btn" href="/projects">Browse projects <ArrowRight size={14} /></Link>} />
     <SnapshotNotice />
     <div className="metrics-strip"><Metric label="Populated projects" value="01" note="Sofra · examples excluded" tone="success" /><Metric label="Active projects" value="—" note="Status not supplied" /><Metric label="Completed projects" value="—" note="Status not supplied" /><Metric label="Outstanding tasks" value="—" note="No task inventory imported" /></div>
     {sessionCount > 0 && <p className="muted mb-4 text-[11px]">{sessionCount} session project{sessionCount === 1 ? "" : "s"} added locally. They are excluded from factual totals and disappear on reload.</p>}

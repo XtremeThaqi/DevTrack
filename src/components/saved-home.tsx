@@ -69,9 +69,7 @@ export function SavedHome() {
   return (
     <>
       <PageHeading
-        eyebrow="DevTrack / Home"
         title="Development, at a glance"
-        description="A focused view of your saved project work."
         action={
           <Link className="btn" href="/projects">
             Browse projects <ArrowRight size={14} />
@@ -88,7 +86,6 @@ export function SavedHome() {
         <Metric
           label="Projects"
           value={metricValue(projectsReady, () => current.length)}
-          note="Current saved projects"
         />
         <Metric
           label="Active"
@@ -97,23 +94,20 @@ export function SavedHome() {
             () =>
               current.filter((project) => project.status === "Active").length,
           )}
-          note="Explicit project status"
         />
         <Metric
           label="Tasks"
           value={metricValue(tasksReady, () => taskCount())}
-          note="Saved task records"
         />
         <Metric
           label="Verified tasks"
           value={metricValue(tasksReady, () => taskCount("Verified"))}
-          note="Current board column"
           tone="success"
         />
       </div>
       <div className="dashboard-grid">
         <div className="dashboard-stack">
-          <Panel title="Projects" subtitle="Open a saved workspace">
+          <Panel title="Projects">
             {!projectsReady ? (
               failed ? unavailable : <SkeletonRows rows={3} />
             ) : current.length ? (
@@ -158,10 +152,7 @@ export function SavedHome() {
           </Panel>
         </div>
         <div className="dashboard-stack">
-          <Panel
-            title="Task status distribution"
-            subtitle="Current saved board positions"
-          >
+          <Panel title="Tasks by column">
             {!tasksReady ? (
               failed ? unavailable : <Skeleton height={220} />
             ) : taskCount() ? (
@@ -203,17 +194,6 @@ export function SavedHome() {
               <EmptyState
                 title="No task data"
                 description="Create tasks to chart their current board status."
-                compact
-              />
-            )}
-          </Panel>
-          <Panel title="Activity history">
-            {waiting ? (
-              <SkeletonRows rows={2} />
-            ) : (
-              <EmptyState
-                title="No historical series"
-                description="DevTrack has no imported GitHub activity or backfilled task changes."
                 compact
               />
             )}

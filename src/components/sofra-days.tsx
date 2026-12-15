@@ -13,7 +13,7 @@ export function DevelopmentDays() {
   const day2 = (filter === "All" || filter === "Merged") && "day 2 merged 11 november 2026".includes(query.toLowerCase());
   const day3 = (filter === "All" || filter === "Implemented" || filter === "Open PR") && "day 3 authentication authorization implemented pull request".includes(query.toLowerCase());
   return <>
-    <PageHeading eyebrow="Sofra / Development Days" title="Development days" description="A factual chronology with implementation, review, and merge states kept separate." />
+    <PageHeading title="Notes" description="A factual chronology with implementation, review, and merge states kept separate." />
     <div className="toolbar"><label className="sr-only" htmlFor="day-search">Search milestones</label><div className="relative"><Search size={15} className="muted absolute left-3 top-2.5" aria-hidden="true" /><input id="day-search" className="input !pl-9" placeholder="Search milestones" value={query} onChange={(event) => setQuery(event.target.value)} /></div><label className="sr-only" htmlFor="day-filter">Filter milestones</label><select id="day-filter" className="select" value={filter} onChange={(event) => setFilter(event.target.value as Filter)}><option>All</option><option>Merged</option><option>Implemented</option><option>Open PR</option></select></div>
     <div className="dashboard-grid"><div className="dashboard-stack">
       {day3 && <Panel title="Day 3 · authentication and authorization" subtitle="Implementation complete · PR open at last report" action={<EvidenceTag tone="warning">UNMERGED</EvidenceTag>}>

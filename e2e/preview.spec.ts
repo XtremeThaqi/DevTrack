@@ -35,19 +35,65 @@ test("board moves are keyboard accessible and explicitly session only", async ({
   page,
 }) => {
   await page.goto("/projects/sofra/board");
-  const selector = page.getByRole("combobox", {
-    name: "Move Day 3 authentication and authorization to column",
-  });
-  await expect(selector).toHaveValue("In Progress");
-  await selector.selectOption("Blocked");
-  await expect(selector).toHaveValue("Blocked");
+  const title = "Day 3 authentication and authorization";
+  const card = (column: string) =>
+    page.getByRole("region", { name: new RegExp(`^${column}, \\d+ cards$`) }).getByRole("heading", { name: title });
+  const actions = page.getByRole("button", { name: `Actions for ${title}` });
+  await expect(card("In Progress")).toBeVisible();
+  // No column selector on the card face; moves go through the ⋯ menu.
+  await expect(page.getByRole("combobox", { name: /^Move / })).toHaveCount(0);
+
+  // Escape closes the menu and returns focus to its button.
+  await actions.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: `Actions for ${title}` });
+  await expect(menu).toBeVisible();
+  await expect(actions).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem", { name: "Planned" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(actions).toBeFocused();
+
+  // Arrow keys move through the other columns; Enter moves the card.
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Planned" })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "In Progress" })).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Blocked" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card("Blocked")).toBeVisible();
+  await expect(page.getByRole("button", { name: `Actions for ${title}` })).toBeFocused();
   await expect(page.getByRole("status")).toContainText("session only");
   await page.reload();
-  await expect(
-    page.getByRole("combobox", {
-      name: "Move Day 3 authentication and authorization to column",
-    }),
-  ).toHaveValue("In Progress");
+  await expect(card("In Progress")).toBeVisible();
+});
+
+test("old section URLs redirect to the merged sections", async ({ page }) => {
+  for (const [old, now] of [
+    ["days", "/projects/sofra/notes?type=days"],
+    ["tests", "/projects/sofra/notes?type=verification"],
+    ["architecture", "/projects/sofra/docs"],
+    ["reports", "/projects/sofra/docs"],
+  ]) {
+    await page.goto(`/projects/sofra/${old}`);
+    await expect(page).toHaveURL(now);
+    await expect(page.locator("h1")).toBeVisible();
+  }
+  await expect(page.getByRole("heading", { name: "Docs", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mentor reports", level: 2 })).toBeVisible();
+});
+
+test("project sections are listed once, at every width", async ({ page }) => {
+  await page.goto("/projects/sofra/board");
+  const nav = page.getByRole("navigation", { name: "Project navigation" });
+  // The sidebar on wide screens, tabs above the page on narrow ones; never both.
+  await expect(nav).toHaveCount(1);
+  await expect(nav.getByRole("link")).toHaveText(["Overview", "Board", "Notes", "Docs"]);
+  await expect(nav.getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Project sections" })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Notes" }).click();
+  await expect(page).toHaveURL("/projects/sofra/notes");
+  await expect(page.getByRole("heading", { name: "Notes", level: 1 })).toBeVisible();
 });
 
 test("login preview clearly disclaims authentication", async ({ page }) => {

@@ -89,7 +89,7 @@ export function SavedSettings() {
   return (
     <>
       <PageHeading
-        eyebrow="DevTrack / Account"
+       
         title="Settings"
         description="Personal preferences and account data."
       />
@@ -110,7 +110,7 @@ export function SavedSettings() {
       )}
       <div className="dashboard-grid">
         <div className="dashboard-stack">
-          <Panel title="Profile & appearance" subtitle="Saved to your account">
+          <Panel title="Profile & appearance">
             <form className="form-grid" onSubmit={(event) => void save(event)}>
               <label className="field form-wide">
                 Display name{" "}
@@ -204,18 +204,20 @@ export function SavedSettings() {
           )}
         </div>
         <div className="dashboard-stack">
-          <Panel
-            title="GitHub connection"
-            action={<EvidenceTag>DISCONNECTED</EvidenceTag>}
-          >
-            <div className="flex gap-3">
-              <Github size={18} className="muted" />
-              <p className="secondary text-[12px]">
-                No repository synchronization is connected. Links and
-                verification notes are user records.
-              </p>
-            </div>
-          </Panel>
+          {/* Only when the server can read GitHub; otherwise there is
+              nothing to connect, so nothing is shown. */}
+          {account.github && (
+            <Panel title="GitHub" action={<EvidenceTag>READ-ONLY</EvidenceTag>}>
+              <div className="flex gap-3">
+                <Github size={18} className="muted" aria-hidden="true" />
+                <p className="secondary text-[12px]">
+                  For a project with a github.com repository link, its Overview
+                  shows recent pull requests, commits and workflow runs, read
+                  by the server.
+                </p>
+              </div>
+            </Panel>
+          )}
           <Panel
             title="Account security"
             action={<Settings2 size={16} className="muted" />}

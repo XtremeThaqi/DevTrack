@@ -105,7 +105,7 @@ export const resourceSchemas = {
       title,
       kind: z.enum(["note", "architecture", "api", "review"]).default("note"),
       body_markdown: z.string().max(100000).default(""),
-      // Only the Tests & CI verification tag may be set by clients.
+      // Only the verification-note tag may be set by clients.
       source_key: z.string().regex(verificationKeyPattern).optional(),
     })
     .strict(),

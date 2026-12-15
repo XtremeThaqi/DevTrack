@@ -14,7 +14,7 @@ type FormState = Pick<Project, "name" | "description" | "repository" | "stack" |
 const blank: FormState = { name: "", description: "", repository: "", stack: "", startDate: "", deadline: "", status: "Unspecified" };
 
 export default function ProjectsPage() {
-  const { projects, createProject, updateProject, configured, loading, error, refresh } = useDemo();
+  const { projects, createProject, updateProject, configured, loading, error, refresh, account } = useDemo();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
   const [sort, setSort] = useState("pinned");
@@ -56,9 +56,9 @@ export default function ProjectsPage() {
   };
 
   return <>
-    <PageHeading eyebrow="DevTrack / Directory" title="Projects" description={configured ? "Your saved project workspaces." : "One populated workspace. Example projects contain no imported data."} action={<button className="btn btn-primary" onClick={openCreate}><Plus size={14} /> New project</button>} />
+    <PageHeading title="Projects" description={configured ? undefined : "One populated workspace. Example projects contain no imported data."} action={<button className="btn btn-primary" onClick={openCreate}><Plus size={14} /> New project</button>} />
     {!configured && <SnapshotNotice />}
-    <div className="callout mb-5"><SlidersHorizontal size={16} /><p>{configured ? `Projects are saved to your account. ${syncNote}` : "Creating, editing, pinning, and archiving changes only this open session. Nothing is saved to a server or GitHub; a reload restores the original directory."}</p></div>
+    {(!configured || account.github) && <div className="callout mb-5"><SlidersHorizontal size={16} /><p>{configured ? syncNote : "Creating, editing, pinning, and archiving changes only this open session. Nothing is saved to a server or GitHub; a reload restores the original directory."}</p></div>}
     {loading && <LoadingStatus>Loading projects…</LoadingStatus>}
     {error && <p role="alert" className="blocked mb-4">{error} <button className="btn" onClick={() => void refresh()}>Retry</button></p>}
     <div className="toolbar"><label className="sr-only" htmlFor="project-search">Search projects</label><div className="relative flex-1 min-w-[200px] max-w-[280px]"><Search size={15} className="muted absolute left-3 top-2.5" aria-hidden="true" /><input id="project-search" className="input !pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" /></div><label className="sr-only" htmlFor="project-filter">Filter projects</label><select id="project-filter" className="select" value={activeKind} onChange={(event) => setKind(event.target.value)}>{filterOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><label className="sr-only" htmlFor="project-sort">Sort projects</label><select id="project-sort" className="select" value={sort} onChange={(event) => setSort(event.target.value)}><option value="pinned">Pinned first</option><option value="name">Name A–Z</option></select></div>

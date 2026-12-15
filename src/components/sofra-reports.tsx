@@ -5,7 +5,7 @@ import { Download, FileText, MessageCircleQuestion } from "lucide-react";
 import { makeReport } from "@/lib/utils";
 import { EvidenceTag, PageHeading, Panel } from "./ui";
 
-export function MentorReports() {
+export function MentorReports({ embedded = false }: { embedded?: boolean }) {
   const [downloaded, setDownloaded] = useState(false);
   const exportReport = () => {
     const report = makeReport(new Date());
@@ -18,7 +18,7 @@ export function MentorReports() {
     setDownloaded(true);
   };
   return <>
-    <PageHeading eyebrow="Sofra / Mentor Reports" title="Mentor reports" description="Concise, source-aware summaries ready for review." action={<button className="btn btn-primary" onClick={exportReport}><Download size={14} /> Export snapshot</button>} />
+    <PageHeading title="Mentor reports" level={embedded ? 2 : 1} description="Concise, source-aware summaries ready for review." action={<button className="btn btn-primary" onClick={exportReport}><Download size={14} /> Export snapshot</button>} />
     <div className="callout mb-5"><FileText size={16} /><p>The export is generated from the supplied snapshot and includes unknowns. It is a local Markdown file; no report is saved or sent to a service.</p></div>
     {downloaded && <p role="status" className="success mb-4 text-[11px]">Report downloaded locally from the supplied snapshot.</p>}
     <div className="dashboard-grid"><div className="dashboard-stack">

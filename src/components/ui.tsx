@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { ArrowUpRight, CircleHelp, Inbox, X } from "lucide-react";
+import { ArrowUpRight, Inbox, X } from "lucide-react";
 import { safeExternalHref } from "@/lib/safe-url";
 
-export function PageHeading({ eyebrow, title, description, action }: {
-  eyebrow: string; title: string; description?: string; action?: ReactNode;
+// level 2 for a second section on a merged page, which already has its h1.
+export function PageHeading({ title, description, action, level = 1 }: {
+  title: string; description?: string; action?: ReactNode; level?: 1 | 2;
 }) {
-  return <div className="page-heading">
-    <div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="muted page-subtitle">{description}</p>}</div>
+  const Heading = level === 1 ? "h1" : "h2";
+  return <div className={`page-heading ${level === 2 ? "page-heading-sub" : ""}`}>
+    <div><Heading>{title}</Heading>{description && <p className="muted page-subtitle">{description}</p>}</div>
     {action && <div className="page-action">{action}</div>}
   </div>;
 }
@@ -49,10 +51,12 @@ export function EvidenceTag({ children, tone = "neutral" }: { children: ReactNod
   return <span className={`evidence-tag tag-${tone}`}>{children}</span>;
 }
 
+// A stat card: a label and a number. note is for the rare number that needs
+// a word of context; most cards have none.
 export function Metric({ label, value, note, tone }: {
-  label: string; value: ReactNode; note: string; tone?: "success" | "cyan";
+  label: string; value: ReactNode; note?: string; tone?: "success" | "cyan";
 }) {
-  return <div className="metric"><div className="metric-top"><span>{label}</span><CircleHelp size={13} aria-hidden="true" /></div><strong className={tone ? `metric-${tone}` : ""}>{value}</strong><small>{note}</small></div>;
+  return <div className="metric"><div className="metric-top"><span>{label}</span></div><strong className={tone ? `metric-${tone}` : ""}>{value}</strong>{note && <small>{note}</small>}</div>;
 }
 
 // Opens an http(s) link in a new tab. Any other value (javascript:, data:,

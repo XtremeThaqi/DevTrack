@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { GitCommitHorizontal, GitPullRequest, Github, PlayCircle, RotateCcw } from "lucide-react";
 import { recordGitHubSync } from "@/lib/github-sync";
 import type { GitHubResult, PullSummary, ReviewState, RunSummary } from "@/lib/github";
+import { ciStatusLabel, latestCiStatus, type CiStatus } from "@/lib/verification";
 import { EmptyState, EvidenceTag, ExternalLink, Panel } from "./ui";
 
 type Tone = "neutral" | "success" | "warning" | "cyan";
 
+const ciTone: Record<CiStatus, Tone> = { passed: "success", failed: "warning", in_progress: "cyan", none: "neutral" };
 const pullTone: Record<PullSummary["state"], Tone> = { open: "cyan", merged: "success", closed: "neutral" };
 const reviewLabel: Record<ReviewState, string> = {
   approved: "Approved",
@@ -26,14 +28,16 @@ export function runLabel(run: RunSummary): { text: string; tone: Tone } {
 export const when = (value: string | null) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Undated";
 
-// Shared by the Overview panel and Tests & CI: one request to the server
-// route, which holds the token and checks project ownership.
-export function useGitHubActivity(projectId: string) {
+// One request to the server route, which holds the token and checks project
+// ownership. With enabled false (the server has no GitHub token) nothing is
+// requested and nothing is shown.
+export function useGitHubActivity(projectId: string, enabled = true) {
   const [result, setResult] = useState<GitHubResult | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
 
   const load = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     setError("");
     try {
@@ -52,13 +56,13 @@ export function useGitHubActivity(projectId: string) {
     } finally {
       setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, enabled]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
 
-  return { result, error, loading, load };
+  return { result, error, loading: enabled && loading, load };
 }
 
 export function RunList({ runs }: { runs: RunSummary[] }) {
@@ -184,7 +188,12 @@ export function GitHubActivity({ github }: { github: GitHubActivityState }) {
           </div>
           <Panel title="Workflow runs" subtitle="GitHub Actions">
             {activity.runs.length ? (
-              <RunList runs={activity.runs} />
+              <>
+                <p className="mb-3" data-ci-status={latestCiStatus(activity.runs)}>
+                  <EvidenceTag tone={ciTone[latestCiStatus(activity.runs)]}>{ciStatusLabel[latestCiStatus(activity.runs)].toUpperCase()}</EvidenceTag>
+                </p>
+                <RunList runs={activity.runs} />
+              </>
             ) : (
               <EmptyState compact title="No workflow runs" description="GitHub returned no Actions runs for this repository." />
             )}
