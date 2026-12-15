@@ -74,6 +74,7 @@ It is built for students, bootcamp and apprenticeship developers, and solo devel
 - **Security headers.**
   - Every response carries a Content-Security-Policy with a fresh nonce per request (`src/proxy.ts`, `src/lib/security-headers.ts`). Scripts need the nonce, and the page connects only to its own origin, because Supabase and GitHub are called by the server.
   - The other headers are `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `strict-origin-when-cross-origin` and a minimal Permissions-Policy. `X-Powered-By` is off.
+- **Functions next to the database.** `vercel.json` runs the server functions in Frankfurt (`fra1`), the same region as the Supabase project (`eu-central-1`), so each API request reaches the database without crossing the Atlantic. The Hobby plan allows one function region.
 - **Record limits.** An account can keep 100 projects, 5,000 tasks and 200 documents, among other limits. The shared demo has lower limits. The data API checks them first, for a clear message (`src/lib/record-limits.ts`). A database trigger enforces them for every insert, including direct Data API calls (migration `202612150008`). Request bodies are limited to 1 MB.
 
 ## Tests
