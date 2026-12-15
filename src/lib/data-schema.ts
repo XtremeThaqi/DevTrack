@@ -71,7 +71,8 @@ export const resourceSchemas = {
       column_name: z
         .enum(["Planned", "In Progress", "Blocked", "Verified", "Deferred"])
         .default("Planned"),
-      sort_order: z.number().int().min(0).default(0),
+      // The column is a 32-bit integer; a board never needs more than this.
+      sort_order: z.number().int().min(0).max(100_000).default(0),
       due_at: optionalDateTime.default(null),
       completed_at: optionalDateTime.default(null),
     })

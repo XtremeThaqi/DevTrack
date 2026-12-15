@@ -3,6 +3,14 @@ import { z } from "zod";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasTrustedMutationOrigin } from "@/lib/request-origin";
+import { isDemoEmail } from "@/lib/demo";
+import {
+  isLimitedResource,
+  maxRequestBytes,
+  recordLimit,
+  recordLimitErrorCode,
+  recordLimitMessage,
+} from "@/lib/record-limits";
 import {
   isResource,
   projectResources,
@@ -26,7 +34,33 @@ async function session(context: Context) {
     error,
   } = await supabase.auth.getUser();
   if (error || !user) return { error: fail("Sign in to continue.", 401) };
-  return { resource, supabase, userId: user.id };
+  return { resource, supabase, userId: user.id, demo: isDemoEmail(user.email) };
+}
+
+// Reads a JSON body of at most maxRequestBytes, however it is sent, so one
+// request cannot make the server buffer an unbounded body.
+async function readJson(request: NextRequest): Promise<{ body: unknown } | { error: NextResponse }> {
+  const tooLarge = () => ({ error: fail("The request is too large.", 413) });
+  if (Number(request.headers.get("content-length") ?? 0) > maxRequestBytes) return tooLarge();
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxRequestBytes) {
+      await reader.cancel();
+      return tooLarge();
+    }
+    chunks.push(value);
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    return { body: JSON.parse(text) as unknown };
+  } catch {
+    return { error: fail("Invalid JSON.", 400) };
+  }
 }
 
 async function ownsProject(
@@ -97,16 +131,12 @@ export async function POST(request: NextRequest, context: Context) {
   if (!hasTrustedMutationOrigin(request)) return fail("Cross-origin mutation denied.", 403);
   const auth = await session(context);
   if (auth.error) return auth.error;
-  const { resource, supabase, userId } = auth;
+  const { resource, supabase, userId, demo } = auth;
   if (isSingleton(resource))
     return fail("Use PATCH for account settings.", 405);
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return fail("Invalid JSON.", 400);
-  }
-  const parsed = validateRecord(resource, body);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const parsed = validateRecord(resource, read.body);
   if (!parsed.success)
     return fail(parsed.error.issues[0]?.message ?? "Invalid data.", 400);
   const input = parsed.data;
@@ -115,11 +145,24 @@ export async function POST(request: NextRequest, context: Context) {
     !(await ownsProject(supabase, userId, String(input.project_id)))
   )
     return fail("Project not found.", 404);
+  // The database enforces the same limit on every insert; checking first
+  // gives a clear message without attempting the write.
+  if (isLimitedResource(resource)) {
+    const { count, error } = await supabase
+      .from(resource)
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId);
+    if (error) return fail("Could not save the record.", 500);
+    if ((count ?? 0) >= recordLimit(resource, demo))
+      return fail(recordLimitMessage(resource, demo), 409);
+  }
   const { data, error } = await supabase
     .from(resource)
     .insert({ ...input, user_id: userId })
     .select("*")
     .single();
+  if (error?.code === recordLimitErrorCode && isLimitedResource(resource))
+    return fail(recordLimitMessage(resource, demo), 409);
   if (error) return fail("Could not save the record.", 500);
   return NextResponse.json({ data }, { status: 201, headers: noStore });
 }
@@ -134,13 +177,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     : request.nextUrl.searchParams.get("id");
   if (!id || !z.uuid().safeParse(id).success)
     return fail("A valid record ID is required.", 400);
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return fail("Invalid JSON.", 400);
-  }
-  const parsed = validateRecord(resource, body, true);
+  const read = await readJson(request);
+  if ("error" in read) return read.error;
+  const parsed = validateRecord(resource, read.body, true);
   if (!parsed.success)
     return fail(parsed.error.issues[0]?.message ?? "Invalid update.", 400);
   if (!Object.keys(parsed.data).length) return fail("Invalid update.", 400);
