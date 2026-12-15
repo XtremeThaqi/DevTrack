@@ -33,7 +33,7 @@ const params = { resource: "projects", projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaa
 
 describe("API routes require a session", () => {
   it("knows every route", () => {
-    expect(routes.sort()).toEqual(["account", "data/[resource]", "github/[projectId]", "health", "seed-sofra"]);
+    expect(routes.sort()).toEqual(["account", "data/[resource]", "github/[projectId]", "health", "seed-sofra", "summary"]);
   });
 
   for (const route of routes.filter((name) => !publicRoutes.has(name))) {

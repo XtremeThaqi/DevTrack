@@ -13,54 +13,50 @@ import {
   YAxis,
 } from "recharts";
 import { useDemo } from "@/state/demo-context";
-import { listAll } from "@/lib/data-client";
+import { apiRequest } from "@/lib/data-client";
 import { boardColumns } from "@/lib/mock-data";
 import { formatDeadline, localDateKey, projectHref, upcomingDeadlines } from "@/lib/utils";
 import { EmptyState, LoadingStatus, Metric, PageHeading, Panel, Skeleton, SkeletonRows } from "./ui";
 
-type Task = { id: string; column_name: string };
+type Summary = { tasks: Record<string, number> };
 export function SavedHome() {
   const {
     projects,
     loading: projectsLoading,
     error: projectsError,
   } = useDemo();
-  const [tasks, setTasks] = useState<Task[]>([]);
+  // Task counts come from one summary request, started with the page rather
+  // than after the project list, since they don't depend on it.
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (projectsLoading || projectsError) return;
     let active = true;
-    Promise.all(
-      projects.map((project) =>
-        listAll<Task>("tasks", { project_id: project.id }),
-      ),
-    )
-      .then((groups) => {
-        if (active) {
-          setTasks(groups.flat());
-          setError("");
-          setLoading(false);
-        }
+    apiRequest<Summary>("/api/summary")
+      .then((data) => {
+        if (active) setSummary(data);
       })
       .catch((cause) => {
-        if (active) {
-          setError(
-            cause instanceof Error ? cause.message : "Task data unavailable.",
-          );
-          setLoading(false);
-        }
+        if (active)
+          setError(cause instanceof Error ? cause.message : "Task data unavailable.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [projects, projectsLoading, projectsError]);
+  }, []);
   // Placeholders until the data has loaded; empty states only for data that
   // loaded and is empty; neither when loading failed (the alert explains).
   const failed = Boolean(projectsError || error);
   const waiting = !failed && (projectsLoading || loading);
   const projectsReady = !projectsLoading && !projectsError;
-  const tasksReady = projectsReady && !loading && !error;
+  const tasksReady = !loading && !error && summary !== null;
+  const taskCount = (column?: string) =>
+    Object.entries(summary?.tasks ?? {})
+      .filter(([name]) => !column || name === column)
+      .reduce((total, [, count]) => total + count, 0);
   const unavailable = <p className="muted text-[11px]">Not available.</p>;
   const metricValue = (ready: boolean, value: () => number) =>
     ready ? String(value()) : failed ? "—" : <Skeleton width="34px" height={26} />;
@@ -68,7 +64,7 @@ export function SavedHome() {
   const upcoming = upcomingDeadlines(current, localDateKey(new Date()));
   const distribution = boardColumns.map((name) => ({
     name,
-    count: tasks.filter((task) => task.column_name === name).length,
+    count: taskCount(name),
   }));
   return (
     <>
@@ -105,16 +101,12 @@ export function SavedHome() {
         />
         <Metric
           label="Tasks"
-          value={metricValue(tasksReady, () => tasks.length)}
+          value={metricValue(tasksReady, () => taskCount())}
           note="Saved task records"
         />
         <Metric
           label="Verified tasks"
-          value={metricValue(
-            tasksReady,
-            () =>
-              tasks.filter((task) => task.column_name === "Verified").length,
-          )}
+          value={metricValue(tasksReady, () => taskCount("Verified"))}
           note="Current board column"
           tone="success"
         />
@@ -172,7 +164,7 @@ export function SavedHome() {
           >
             {!tasksReady ? (
               failed ? unavailable : <Skeleton height={220} />
-            ) : tasks.length ? (
+            ) : taskCount() ? (
               <div
                 className="h-[260px]"
                 role="img"

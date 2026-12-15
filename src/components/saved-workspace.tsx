@@ -1,7 +1,6 @@
 "use client";
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -20,7 +19,8 @@ import {
 } from "recharts";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { SectionSkeleton } from "./workspace-skeleton";
-import { dataRequest, listAll } from "@/lib/data-client";
+import { dataRequest } from "@/lib/data-client";
+import type { Document, Log, Milestone, ProjectData, ProjectRecords, Report, Task } from "@/state/project-records";
 import { runExclusive } from "@/lib/run-exclusive";
 import { safeExternalHref } from "@/lib/safe-url";
 import { formatDeadline, projectHref } from "@/lib/utils";
@@ -36,61 +36,13 @@ import {
   PageHeading,
   Panel,
 } from "./ui";
-type RecordBase = {
-  id: string;
-  project_id: string;
-  created_at: string;
-};
-type Task = RecordBase & {
-  title: string;
-  description: string;
-  column_name: BoardColumn;
-  completed_at: string | null;
-};
-type Milestone = RecordBase & {
-  title: string;
-  description: string;
-  target_date: string | null;
-  completed_at: string | null;
-};
-type Log = RecordBase & {
-  title: string;
-  body: string;
-  occurred_on: string | null;
-  evidence_state: string | null;
-  source_url: string | null;
-};
-type Document = RecordBase & {
-  title: string;
-  kind: "note" | "api" | "architecture" | "review";
-  source_key: string | null;
-  body_markdown: string;
-};
-type Report = RecordBase & {
-  title: string;
-  body_markdown: string;
-  source_note: string;
-};
-type Data = {
-  tasks: Task[];
-  milestones: Milestone[];
-  development_logs: Log[];
-  project_documents: Document[];
-  saved_reports: Report[];
-};
+type Data = ProjectData;
 type Collection = keyof Data;
 type Editor = {
   resource: Collection;
   id?: string;
   verification?: boolean;
 } | null;
-const empty: Data = {
-  tasks: [],
-  milestones: [],
-  development_logs: [],
-  project_documents: [],
-  saved_reports: [],
-};
 const labels: Record<Collection, string> = {
   tasks: "task",
   milestones: "milestone",
@@ -100,10 +52,12 @@ const labels: Record<Collection, string> = {
 };
 export function SavedWorkspace({
   project,
+  records,
   section,
   sections,
 }: {
   project: Project;
+  records: ProjectRecords;
   section: string;
   sections: {
     key: string;
@@ -111,12 +65,13 @@ export function SavedWorkspace({
     slug: string;
   }[];
 }) {
-  const [data, setData] = useState<Data>(empty);
-  const [loading, setLoading] = useState(true);
-  // Set once the records have loaded; until then the section shows
-  // placeholders. A later reload keeps the loaded records on screen.
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState("");
+  const { data, loaded, loading, error: loadError, load } = records;
+  const [actionError, setError] = useState("");
+  const error = loadError || actionError;
+  const reload = useCallback(async () => {
+    setError("");
+    await load();
+  }, [load]);
   const [message, setMessage] = useState("");
   const [editor, setEditor] = useState<Editor>(null);
   const [form, setForm] = useState({
@@ -137,44 +92,6 @@ export function SavedWorkspace({
   const closeEditor = useCallback(() => {
     if (!savingLock.current) setEditor(null);
   }, []);
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [
-        tasks,
-        milestones,
-        development_logs,
-        project_documents,
-        saved_reports,
-      ] = await Promise.all([
-        listAll<Task>("tasks", { project_id: project.id }),
-        listAll<Milestone>("milestones", { project_id: project.id }),
-        listAll<Log>("development_logs", { project_id: project.id }),
-        listAll<Document>("project_documents", { project_id: project.id }),
-        listAll<Report>("saved_reports", { project_id: project.id }),
-      ]);
-      setData({
-        tasks,
-        milestones,
-        development_logs,
-        project_documents,
-        saved_reports,
-      });
-      setLoaded(true);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Workspace could not be loaded.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [project.id]);
-  useEffect(() => {
-    void Promise.resolve().then(load);
-  }, [load]);
   const counts = useMemo(
     () =>
       boardColumns.map((name) => ({
@@ -283,7 +200,7 @@ export function SavedWorkspace({
             ? "Verification note saved."
             : `${labels[current.resource]} saved.`,
         );
-        await load();
+        await reload();
       } catch (cause) {
         setFormError(cause instanceof Error ? cause.message : "Could not save.");
       } finally {
@@ -296,7 +213,7 @@ export function SavedWorkspace({
     try {
       await dataRequest(resource, "DELETE", undefined, { id });
       setMessage(`${labels[resource]} deleted.`);
-      await load();
+      await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete.");
     }
@@ -309,7 +226,7 @@ export function SavedWorkspace({
     try {
       await dataRequest(resource, "PATCH", input, { id });
       setMessage(`${labels[resource]} updated.`);
-      await load();
+      await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update.");
     }
@@ -391,7 +308,7 @@ export function SavedWorkspace({
       {error && section !== "tests" && (
         <p role="alert" className="blocked my-4">
           {error}{" "}
-          <button className="btn" onClick={() => void load()}>
+          <button className="btn" onClick={() => void reload()}>
             Retry
           </button>
         </p>
@@ -904,7 +821,7 @@ export function SavedWorkspace({
             ) : error ? (
               <p role="alert" className="blocked text-[11px]">
                 {error}{" "}
-                <button className="btn" onClick={() => void load()}>
+                <button className="btn" onClick={() => void reload()}>
                   Retry
                 </button>
               </p>

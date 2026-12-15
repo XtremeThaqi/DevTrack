@@ -1,6 +1,11 @@
 export async function dataRequest<T>(resource: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown, params?: Record<string, string>): Promise<T> {
   const query = new URLSearchParams(params);
-  const response = await fetch(`/api/data/${resource}${query.size ? `?${query}` : ""}`, {
+  return apiRequest<T>(`/api/data/${resource}${query.size ? `?${query}` : ""}`, method, body);
+}
+
+// Any DevTrack API route that answers { data } or { error }.
+export async function apiRequest<T>(path: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(path, {
     method, headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store",
   });
