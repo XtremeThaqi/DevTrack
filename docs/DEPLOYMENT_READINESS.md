@@ -181,7 +181,7 @@ DevTrack runs at <https://devtrack-erblin.vercel.app>. It uses the dedicated Dev
 
 Preview and Development deployments get `NEXT_PUBLIC_SUPABASE_URL` and the keys from a Vercel Marketplace Supabase integration store (`supabase-cinnabar-pocket`). That store is a **different** Supabase project, `hzlzyrlufbortytkajxa`, which is paused. A preview without per-branch overrides therefore has no working database. Point previews at a dedicated test project before relying on them.
 
-**Keep-alive.** On the Free plan, Supabase pauses a project after about a week without activity. `vercel.json` registers a daily Vercel cron job (`0 6 * * *`, 06:00 UTC) that calls `GET /api/health`. The route makes one head-only, anonymous read of `projects`, which returns no rows under row level security. It answers `{"status":"ok"}` (200) or `{"status":"unavailable"}` (503), with no data or error details. The Hobby plan allows one run a day; Vercel may run it at any time within that hour.
+**Keep-alive.** On the Free plan, Supabase pauses a project after about a week without activity. `vercel.json` registers a daily Vercel cron job (`0 6 * * *`, 06:00 UTC) that calls `GET /api/health`. The route makes one anonymous read of `projects`. The anonymous role has no table privileges, so Postgres answers `42501 permission denied`; that answer proves the database is up and counts as activity. The route returns `{"status":"ok"}` (200) for it, and `{"status":"unavailable"}` (503) for any other error, with no data or error details. The Hobby plan allows one run a day; Vercel may run it at any time within that hour.
 
 ### Verification checkpoint — 7 December 2026 (production)
 

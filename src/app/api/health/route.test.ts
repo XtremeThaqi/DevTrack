@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   configured: true,
-  error: null as { message: string } | null,
+  error: null as { code?: string; message: string } | null,
   calls: [] as string[],
 }));
 vi.mock("@/lib/supabase/config", () => ({
@@ -15,9 +15,9 @@ vi.mock("@/lib/supabase/config", () => ({
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (table: string) => ({
-      select: (columns: string, options: { head?: boolean }) => ({
+      select: (columns: string) => ({
         limit: async (count: number) => {
-          db.calls.push(`${table}:${columns}:${options.head}:${count}`);
+          db.calls.push(`${table}:${columns}:${count}`);
           return { data: null, error: db.error };
         },
       }),
@@ -34,12 +34,19 @@ describe("health check", () => {
     db.calls = [];
   });
 
-  it("does one head-only read and returns only a status", async () => {
+  it("does one read and returns only a status", async () => {
     const response = await GET();
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ status: "ok" });
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(db.calls).toStrictEqual(["projects:id:true:1"]);
+    expect(db.calls).toStrictEqual(["projects:id:1"]);
+  });
+
+  it("counts Postgres refusing the anonymous role as the database answering", async () => {
+    db.error = { code: "42501", message: "permission denied for table projects" };
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({ status: "ok" });
   });
 
   it("returns 503 without details when the database errors", async () => {
