@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarDays, Check, Layers, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Layers, Plus } from "lucide-react";
 import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { SectionSkeleton } from "./workspace-skeleton";
 import { dataRequest } from "@/lib/data-client";
@@ -15,6 +15,8 @@ import { WorkspaceBoard, formatDue } from "./workspace-board";
 import { WorkspaceNotes, noteItems, noteTypeLabel, type NoteItem } from "./workspace-notes";
 import { WorkspaceDocs } from "./workspace-docs";
 import { EmptyState, EvidenceTag, LoadingStatus, Metric, Modal, PageHeading, Panel } from "./ui";
+import { CardMenu } from "./card-menu";
+import { formatDay } from "@/lib/dates";
 
 type Collection = keyof ProjectData;
 type AnyRecord = Task | Milestone | Log | Document | Report;
@@ -25,7 +27,7 @@ type Editor = { resource: Collection; id?: string; noteType?: NoteType; newNote?
 const labels: Record<Collection, string> = {
   tasks: "task",
   milestones: "milestone",
-  development_logs: "development day",
+  development_logs: "dev log",
   project_documents: "document",
   saved_reports: "report",
 };
@@ -169,6 +171,19 @@ export function SavedWorkspace({
       setError(cause instanceof Error ? cause.message : "Could not update.");
     }
   };
+  // One change at a time per milestone, so a double click can't send two.
+  const [togglingMilestone, setTogglingMilestone] = useState<string | null>(null);
+  const toggleMilestone = async (item: Milestone) => {
+    if (togglingMilestone) return;
+    setTogglingMilestone(item.id);
+    await patch(
+      "milestones",
+      item.id,
+      { completed_at: item.completed_at ? null : new Date().toISOString() },
+      item.completed_at ? `${item.title} reopened.` : `${item.title} completed.`,
+    );
+    setTogglingMilestone(null);
+  };
   const moveTask = (task: Task, column: BoardColumn) =>
     patch(
       "tasks",
@@ -241,38 +256,37 @@ export function SavedWorkspace({
                 }
               >
                 {data.milestones.length ? (
-                  data.milestones.map((item) => (
-                    <div className="detail-row" key={item.id}>
-                      <span>
-                        {item.title}
-                        <small className="muted ml-2 whitespace-nowrap">{item.target_date ?? "No target"}</small>
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          className="btn"
-                          onClick={() =>
-                            void patch(
-                              "milestones",
-                              item.id,
-                              { completed_at: item.completed_at ? null : new Date().toISOString() },
-                              item.completed_at ? "Milestone reopened." : "Milestone completed.",
-                            )
-                          }
-                        >
-                          {item.completed_at ? "Completed" : "Mark complete"}
-                          <span className="sr-only">
-                            {item.completed_at ? `: ${item.title}. Select to reopen.` : ` ${item.title}`}
-                          </span>
-                        </button>
-                        <button className="icon-button" aria-label={`Edit ${item.title}`} onClick={() => openEditor({ resource: "milestones" }, item)}>
-                          Edit
-                        </button>
-                        <button className="icon-button" aria-label={`Delete ${item.title}`} onClick={() => void remove("milestones", item.id)}>
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                  <ul className="milestone-list">
+                    {data.milestones.map((item) => {
+                      const target = formatDay(item.target_date);
+                      return (
+                        <li className={`milestone-row ${item.completed_at ? "milestone-done" : ""}`} key={item.id}>
+                          <div className="milestone-main">
+                            <input
+                              type="checkbox"
+                              className="milestone-check"
+                              aria-label={`Mark ${item.title} complete`}
+                              // Shows the new state at once; reverts if the save fails.
+                              checked={togglingMilestone === item.id ? !item.completed_at : Boolean(item.completed_at)}
+                              aria-disabled={togglingMilestone === item.id || undefined}
+                              onChange={() => void toggleMilestone(item)}
+                            />
+                            <span className="milestone-text">
+                              <span className="milestone-title">{item.title}</span>
+                              <small className="muted">
+                                {target ? <time dateTime={item.target_date ?? undefined}>{target}</time> : "No target date"}
+                              </small>
+                            </span>
+                          </div>
+                          <CardMenu
+                            title={item.title}
+                            onEdit={() => openEditor({ resource: "milestones" }, item)}
+                            onDelete={() => void remove("milestones", item.id)}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : (
                   <EmptyState title="No milestones" description="Add a milestone to track a target." compact />
                 )}

@@ -17,9 +17,9 @@ export function findProjectSection(key: string) {
 // notes; ?type= picks one of them.
 export const noteTypes = [
   { value: "all", label: "All notes" },
-  { value: "days", label: "Development days" },
-  { value: "verification", label: "Verification notes" },
-  { value: "review", label: "Review notes" },
+  { value: "days", label: "Dev log" },
+  { value: "verification", label: "Verification" },
+  { value: "review", label: "Review" },
 ] as const;
 export type NoteFilter = (typeof noteTypes)[number]["value"];
 export type NoteType = Exclude<NoteFilter, "all">;

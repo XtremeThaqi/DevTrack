@@ -28,7 +28,7 @@ const nouns: Record<LimitedResource, string> = {
   projects: "projects",
   tasks: "tasks",
   milestones: "milestones",
-  development_logs: "development notes",
+  development_logs: "dev logs",
   project_documents: "documents",
   saved_reports: "reports",
 };

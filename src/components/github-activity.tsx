@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GitCommitHorizontal, GitPullRequest, Github, PlayCircle, RotateCcw } from "lucide-react";
 import { recordGitHubSync } from "@/lib/github-sync";
+import { formatDayTime } from "@/lib/dates";
 import type { GitHubResult, PullSummary, ReviewState, RunSummary } from "@/lib/github";
 import { ciStatusLabel, latestCiStatus, type CiStatus } from "@/lib/verification";
 import { EmptyState, EvidenceTag, ExternalLink, Panel } from "./ui";
@@ -25,8 +26,8 @@ export function runLabel(run: RunSummary): { text: string; tone: Tone } {
   return { text: (run.conclusion ?? "unknown").replace(/_/g, " ").toUpperCase(), tone: "neutral" };
 }
 
-export const when = (value: string | null) =>
-  value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Undated";
+// GitHub times keep the time of day: runs and the fetch happen many times a day.
+export const when = (value: string | null) => formatDayTime(value) ?? "Undated";
 
 // One request to the server route, which holds the token and checks project
 // ownership. With enabled false (the server has no GitHub token) nothing is

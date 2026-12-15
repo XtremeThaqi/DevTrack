@@ -3,6 +3,7 @@
 import { Download, Plus } from "lucide-react";
 import { isArchitectureDocument } from "@/lib/verification";
 import type { Document, ProjectData, Report } from "@/state/project-records";
+import { formatDay } from "@/lib/dates";
 import { EmptyState, EvidenceTag, Panel } from "./ui";
 
 export function exportReport(report: Report) {
@@ -58,7 +59,7 @@ export function WorkspaceDocs({ data, onNewDocument, onNewReport, onEditDocument
             <article key={item.id} className="detail-row">
               <div>
                 <h3>{item.title}</h3>
-                <small className="muted">{new Date(item.created_at).toLocaleDateString()}</small>
+                <small className="muted"><time dateTime={item.created_at}>{formatDay(item.created_at)}</time></small>
                 <p className="secondary whitespace-pre-wrap text-[12px]">{item.body_markdown}</p>
               </div>
               <div className="flex gap-2">

@@ -1,4 +1,5 @@
 import { sofraFacts, type Project } from "./mock-data";
+import { monthNames } from "./dates";
 
 export const projectHref = (id: string, section?: string) =>
   `/projects/${encodeURIComponent(id)}${section ? `/${section}` : ""}`;
@@ -48,8 +49,6 @@ export function projectFilterOptions(projects: Project[], configured: boolean) {
     ...(projects.some((project) => project.archived) ? [{ value: "archived", label: "Archived" }] : []),
   ];
 }
-
-const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // One deadline format everywhere, e.g. "6 Dec 2026", matching the date part of
 // the Sofra snapshot label. Deadlines are stored per day, so no time zone math.

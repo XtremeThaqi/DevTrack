@@ -1,6 +1,7 @@
 import type { GitHubResult, RepositoryActivity } from "./github";
 import { isReviewNote, isVerificationNote } from "./verification";
 import { safeExternalHref } from "./safe-url";
+import { formatDay } from "./dates";
 
 export type TimelineKind = "pull" | "commit" | "run" | "day" | "task" | "verification" | "review";
 
@@ -19,10 +20,10 @@ export const timelineKindLabel: Record<TimelineKind, string> = {
   pull: "Pull request",
   commit: "Commit",
   run: "Workflow run",
-  day: "Development day",
+  day: "Dev log",
   task: "Task",
-  verification: "Verification note",
-  review: "Review note",
+  verification: "Verification",
+  review: "Review",
 };
 
 export type SavedTimelineRecords = {
@@ -38,14 +39,9 @@ export function timelineTime(date: string) {
   return Number.isNaN(time) ? null : time;
 }
 
+// The activity list shows the day only, in the app's one date format.
 export function formatTimelineDate(date: string) {
-  const time = timelineTime(date);
-  if (time === null) return "Undated";
-  // A day-only record has no time of day; format it in UTC so it never
-  // shifts to the previous or next day.
-  return dateOnly.test(date)
-    ? new Date(time).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" })
-    : new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return formatDay(date) ?? "Undated";
 }
 
 export function githubTimelineItems(activity: RepositoryActivity): TimelineItem[] {
@@ -96,7 +92,7 @@ export function savedTimelineItems(records: SavedTimelineRecords): TimelineItem[
       source: "saved",
       title: log.title,
       date: log.occurred_on ?? log.created_at,
-      detail: log.occurred_on ? "Work day" : "Added",
+      detail: log.occurred_on ? "Logged" : "Added",
       href: safeExternalHref(log.source_url),
     });
   }

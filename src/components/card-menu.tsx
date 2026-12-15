@@ -3,17 +3,17 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { MoreHorizontal } from "lucide-react";
 
-// The "⋯" menu on a board card: Move to… one of the other columns, then Edit
-// and Delete when the board allows them. A menu button: Enter, Space or
+// The "⋯" menu on a board card, a milestone or a note: Move to… one of the
+// other columns (board cards only), then Edit and Delete. A menu button: Enter, Space or
 // ArrowDown opens it on the first item, ArrowUp on the last; arrows, Home and
 // End move between items; Escape closes it and returns focus to the button;
 // Tab closes it. It is placed with fixed positioning so the board's scroll
 // area never clips it.
 export function CardMenu({ title, columns, current, onMove, onEdit, onDelete }: {
   title: string;
-  columns: readonly string[];
-  current: string;
-  onMove: (column: string) => void;
+  columns?: readonly string[];
+  current?: string;
+  onMove?: (column: string) => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -116,15 +116,19 @@ export function CardMenu({ title, columns, current, onMove, onEdit, onDelete }: 
           style={{ top: position.top, left: position.left }}
           onKeyDown={onMenuKey}
         >
-          <div role="group" aria-label="Move to">
-            <span className="card-menu-label" aria-hidden="true">Move to…</span>
-            {columns.filter((column) => column !== current).map((column) => (
-              <button key={column} type="button" role="menuitem" tabIndex={-1} onClick={() => choose(() => onMove(column))}>
-                {column}
-              </button>
-            ))}
-          </div>
-          {(onEdit || onDelete) && <div role="separator" className="card-menu-separator" />}
+          {columns && onMove && (
+            <>
+              <div role="group" aria-label="Move to">
+                <span className="card-menu-label" aria-hidden="true">Move to…</span>
+                {columns.filter((column) => column !== current).map((column) => (
+                  <button key={column} type="button" role="menuitem" tabIndex={-1} onClick={() => choose(() => onMove(column))}>
+                    {column}
+                  </button>
+                ))}
+              </div>
+              {(onEdit || onDelete) && <div role="separator" className="card-menu-separator" />}
+            </>
+          )}
           {onEdit && <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose(onEdit)}>Edit</button>}
           {onDelete && <button type="button" role="menuitem" tabIndex={-1} className="card-menu-danger" onClick={() => choose(onDelete)}>Delete</button>}
         </div>

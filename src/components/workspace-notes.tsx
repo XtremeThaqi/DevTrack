@@ -3,14 +3,18 @@
 import { safeExternalHref } from "@/lib/safe-url";
 import { noteTypes, type NoteFilter, type NoteType } from "@/lib/project-sections";
 import { isReviewNote, isVerificationNote } from "@/lib/verification";
-import { formatTimelineDate, timelineTime } from "@/lib/timeline";
+import { timelineTime } from "@/lib/timeline";
+import { formatDay } from "@/lib/dates";
+import { CardMenu } from "./card-menu";
 import type { Document, Log, ProjectData } from "@/state/project-records";
 import { EmptyState, EvidenceTag, Panel } from "./ui";
 
+// Labels only: in the database these stay development logs and project
+// documents (verification and review notes).
 export const noteTypeLabel: Record<NoteType, string> = {
-  days: "Development day",
-  verification: "Verification note",
-  review: "Review note",
+  days: "Dev log",
+  verification: "Verification",
+  review: "Review",
 };
 
 export type NoteItem =
@@ -34,7 +38,7 @@ export function noteItems(data: Pick<ProjectData, "development_logs" | "project_
 
 const emptyText: Record<NoteFilter, { title: string; description: string }> = {
   all: { title: "No notes yet", description: "Record a day of work, a verification you did by hand, or review feedback." },
-  days: { title: "No development days", description: "Record a day of work with its evidence state." },
+  days: { title: "No dev logs", description: "Record a day of work with its evidence state." },
   verification: { title: "No verification notes", description: "Add a note when you check a test run, command output or manual test by hand." },
   review: { title: "No review notes", description: "Capture mentor feedback or questions here." },
 };
@@ -67,12 +71,12 @@ export function WorkspaceNotes({ data, filter, onFilter, onEdit, onDelete }: {
           shown.map((item) => {
             const link = item.type === "days" ? safeExternalHref(item.record.source_url) : null;
             return (
-              <article className="detail-row" key={`${item.type}:${item.record.id}`}>
+              <article className="detail-row note-row" key={`${item.type}:${item.record.id}`}>
                 <div>
                   <h3>{item.title}</h3>
                   <p className="note-meta">
                     {filter === "all" && <EvidenceTag>{noteTypeLabel[item.type].toUpperCase()}</EvidenceTag>}
-                    <time dateTime={item.date}>{formatTimelineDate(item.date)}</time>
+                    <time dateTime={item.date}>{formatDay(item.date) ?? "Undated"}</time>
                     {item.type === "days" && item.record.evidence_state && (
                       <EvidenceTag tone="success">{item.record.evidence_state}</EvidenceTag>
                     )}
@@ -84,14 +88,7 @@ export function WorkspaceNotes({ data, filter, onFilter, onEdit, onDelete }: {
                   </p>
                   {item.body && <p className="secondary whitespace-pre-wrap text-[12px]">{item.body}</p>}
                 </div>
-                <div className="flex gap-2">
-                  <button className="btn" onClick={() => onEdit(item)}>
-                    Edit<span className="sr-only"> {item.title}</span>
-                  </button>
-                  <button className="btn" onClick={() => onDelete(item)}>
-                    Delete<span className="sr-only"> {item.title}</span>
-                  </button>
-                </div>
+                <CardMenu title={item.title} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} />
               </article>
             );
           })

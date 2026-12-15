@@ -22,7 +22,7 @@ describe("record limits", () => {
   });
 
   it("explain the limit in plain words", () => {
-    expect(recordLimitMessage("development_logs", false)).toBe("An account can keep up to 2000 development notes. Delete one to add another.");
+    expect(recordLimitMessage("development_logs", false)).toBe("An account can keep up to 2000 dev logs. Delete one to add another.");
     expect(recordLimitMessage("projects", true)).toBe("The shared demo can keep up to 20 projects. Delete one to add another.");
   });
 });

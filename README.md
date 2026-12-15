@@ -21,9 +21,9 @@ It is built for students, bootcamp and apprenticeship developers, and solo devel
 
 - **Projects:** create, edit, pin, archive and restore projects, with search, filters and sorting. The pinned project opens first, or else the most recently updated one.
 - **Four sections per project:** Overview, Board, Notes and Docs. The sidebar lists them on wide screens; on narrow screens they become tabs above the page. Links to the six sections of earlier versions (`/days`, `/tests`, `/architecture`, `/reports`) redirect to the section that now holds their content.
-- **Overview:** the project's description, status, stack and deadline, four numbers (tasks, verified tasks, milestones done, notes), milestones, and the latest six activity entries, with the rest one click away.
+- **Overview:** the project's description, status, stack and deadline, four numbers (tasks, verified tasks, milestones done, notes), milestones with a checkbox to complete them and a "⋯" menu to edit or delete them, and the latest six activity entries, with the rest one click away. Dates read the same everywhere, for example "8 Jan 2027".
 - **Board:** five columns (Planned, In Progress, Blocked, Verified, Deferred). A card shows its title, a short description and its due date. Clicking it opens the editor. Cards move by drag and drop, or with the card's "⋯" menu (Move to…, Edit, Delete), which works from the keyboard.
-- **Notes:** development days with evidence states (implemented, merged, reviewed, verified), verification notes and mentor review notes in one list, with a type filter.
+- **Notes:** dev logs with evidence states (implemented, merged, reviewed, verified), verifications and mentor reviews in one list, with a type filter. Each note has the same "⋯" menu.
 - **Docs:** architecture and API documents in Markdown, and reports you can save and export as Markdown files.
 - **Read-only GitHub activity:** recent commits, pull requests with their review state, and Actions runs for a project's github.com repository. DevTrack never writes to GitHub. It appears only when the server has a `GITHUB_TOKEN`; without one, no GitHub panel is shown.
 - **Accounts:** email and password sign-up with confirmation, password reset, and a profile with display preferences (density, reduced motion, time zone).

@@ -133,3 +133,18 @@ describe("timelineView", () => {
     expect(timelineView({ saved: noSaved, github: { ...idle, result: { state: "not_configured" } } }).githubNote?.text).toMatch(/not configured/);
   });
 });
+
+describe("timeline labels", () => {
+  it("uses the short note type names and the shared date format", async () => {
+    const { savedTimelineItems, timelineKindLabel, formatTimelineDate } = await import("./timeline");
+    expect([timelineKindLabel.day, timelineKindLabel.verification, timelineKindLabel.review]).toEqual(["Dev log", "Verification", "Review"]);
+    const [log] = savedTimelineItems({
+      tasks: [],
+      project_documents: [],
+      development_logs: [{ id: "a", title: "Day", created_at: "2026-12-01T10:00:00Z", occurred_on: "2026-12-01", source_url: null }],
+    });
+    expect(log.detail).toBe("Logged");
+    expect(formatTimelineDate("2027-01-08")).toBe("8 Jan 2027");
+    expect(formatTimelineDate("not a date")).toBe("Undated");
+  });
+});

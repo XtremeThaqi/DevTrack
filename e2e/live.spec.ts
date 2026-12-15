@@ -180,10 +180,26 @@ test("saved work survives sessions and is isolated between accounts", async ({
       .getByRole("textbox", { name: "Title" })
       .fill(`Milestone ${marker}`);
     await milestoneDialog.getByRole("button", { name: "Save" }).click();
-    // Row actions repeat the title for screen readers, so match by role.
-    await expect(
-      page.getByRole("button", { name: `Mark complete Milestone ${marker}` }),
-    ).toBeVisible();
+    // A checkbox completes a milestone; Edit and Delete sit in its ⋯ menu.
+    const done = page.getByRole("checkbox", { name: `Mark Milestone ${marker} complete` });
+    await expect(done).not.toBeChecked();
+    const completed = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/data/milestones") &&
+        response.request().method() === "PATCH",
+    );
+    await done.check();
+    expect((await completed).status()).toBe(200);
+    await expect(done).toBeChecked();
+    await page.getByRole("button", { name: `Actions for Milestone ${marker}` }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const editMilestone = page.getByRole("dialog", { name: "Edit milestone" });
+    await editMilestone.getByLabel("Target date").fill("2027-01-08");
+    await editMilestone.getByRole("button", { name: "Save" }).click();
+    await expect(editMilestone).toHaveCount(0);
+    await expect(page.locator("li.milestone-row").filter({ hasText: `Milestone ${marker}` }).locator("time")).toHaveText("8 Jan 2027");
+    await page.reload();
+    await expect(page.getByRole("checkbox", { name: `Mark Milestone ${marker} complete` })).toBeChecked();
 
     for (const [section, button, dialog, title] of [
       ["Notes", "New note", "New note", `Day ${marker}`],
@@ -199,6 +215,22 @@ test("saved work survives sessions and is isolated between accounts", async ({
       await editor.getByRole("button", { name: "Save" }).click();
       await expect(page.getByRole("heading", { name: title })).toBeVisible();
     }
+    // Notes are edited from their ⋯ menu, under the new type names.
+    await page
+      .getByRole("navigation", { name: "Project navigation" })
+      .getByRole("link", { name: "Notes" })
+      .click();
+    await expect(page.getByRole("combobox", { name: "Show" }).locator("option")).toHaveText([
+      "All notes (1)", "Dev log (1)", "Verification (0)", "Review (0)",
+    ]);
+    await page.getByRole("button", { name: `Actions for Day ${marker}` }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await expect(page.getByRole("dialog", { name: "Edit dev log" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page
+      .getByRole("navigation", { name: "Project navigation" })
+      .getByRole("link", { name: "Docs" })
+      .click();
 
     await page.getByRole("button", { name: "New report" }).click();
     const report = page.getByRole("dialog", { name: "New report" });

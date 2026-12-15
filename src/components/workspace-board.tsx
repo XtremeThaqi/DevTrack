@@ -5,6 +5,7 @@ import { CalendarDays, Search } from "lucide-react";
 import { boardColumns, type BoardColumn } from "@/lib/mock-data";
 import type { Task } from "@/state/project-records";
 import { CardMenu } from "./card-menu";
+import { formatDay } from "@/lib/dates";
 
 // Tasks keep their due date as a timestamp; the board shows the day only.
 export function formatDue(dueAt: string | null) {
@@ -14,7 +15,7 @@ export function formatDue(dueAt: string | null) {
   if (Number.isNaN(time)) return null;
   return {
     day,
-    label: new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+    label: formatDay(day) ?? day,
   };
 }
 
