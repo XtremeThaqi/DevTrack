@@ -23,6 +23,109 @@ describe("parseGitHubRepository", () => {
       "https://github.com/a%2Fb/c",
     ]) expect(parseGitHubRepository(value)).toBeNull();
   });
+
+  it("rejects odd URLs that could aim the server's request elsewhere", () => {
+    for (const value of [
+      "https://github.com/../user",
+      "https://github.com/%2e%2e/user",
+      "https://github.com/./r",
+      "https://github.com/../../evil.example/x",
+      "https://github.com/a%2F..%2F..%2Fuser/r",
+      "https://github.com/-a/r",
+      "https://github.com/.a/r",
+      "https://github.com/a/r%3F",
+      "https://github.com/a/r%23x",
+      "https://github.com/a/.git",
+      "https://user:pass@github.com/a/r",
+      "https://token@github.com/a/r",
+      "https://github.com:8443/a/r",
+      "https://github.com@evil.example/a/r",
+      "https://evil.example\\@github.com/a/r",
+      "https://github.com\\evil.example/a/r",
+      "https://api.github.com/repos/a/r",
+      "https://raw.githubusercontent.com/a/r",
+      "https://gist.github.com/a/r",
+      "https://github.com./a/r",
+      "https://127.0.0.1/a/r",
+      "https://169.254.169.254/latest/meta-data",
+      "https://localhost/a/r",
+      "https://xn--github-.com/a/r",
+      "https://github.com/a /r",
+      "https://github.com/a/r\n",
+      "https://github.com/a/r\u0000",
+      " https://github.com/a/r",
+      "javascript://github.com/a/r",
+      "file://github.com/a/r",
+      `https://github.com/${"a".repeat(101)}/r`,
+      `https://github.com/a/${"r".repeat(501)}`,
+    ]) expect(parseGitHubRepository(value), value).toBeNull();
+  });
+
+  it("keeps names that GitHub allows", () => {
+    expect(parseGitHubRepository("https://github.com/a-b_c/r.e-p_o")).toEqual({ owner: "a-b_c", repo: "r.e-p_o" });
+    expect(parseGitHubRepository("https://GitHub.com/O/R?tab=readme#top")).toEqual({ owner: "O", repo: "R" });
+    expect(parseGitHubRepository("https://github.com:443/o/r")).toEqual({ owner: "o", repo: "r" });
+  });
+});
+
+describe("requests stay on api.github.com", () => {
+  it("sends every request, with the token, only to the parsed repository on api.github.com", async () => {
+    const fetchMock = githubMock();
+    await fetchRepositoryActivity({ owner: "o", repo: "r" }, "test-token", fetchMock as typeof fetch);
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(0);
+    for (const [input, init] of fetchMock.mock.calls) {
+      const url = new URL(String(input));
+      expect(url.origin).toBe("https://api.github.com");
+      expect(url.pathname.startsWith("/repos/o/r")).toBe(true);
+      expect(init?.redirect).toBe("manual");
+    }
+  });
+
+  it("follows GitHub's redirect for a renamed repository", async () => {
+    const moved = new Response(null, { status: 301, headers: { location: "https://api.github.com/repositories/42" } });
+    const fetchMock = githubMock({
+      "/repositories/42": json({ full_name: "o/renamed", html_url: "https://github.com/o/renamed", private: false, default_branch: "main" }),
+    });
+    // Only the metadata request (exact path) is redirected here.
+    const calls: string[] = [];
+    const wrapped = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push(String(input));
+      if (String(input) === "https://api.github.com/repos/o/r") return moved.clone();
+      return fetchMock(input, init);
+    });
+    const activity = await fetchRepositoryActivity({ owner: "o", repo: "r" }, "test-token", wrapped as typeof fetch);
+    expect(activity.repository.fullName).toBe("o/renamed");
+    expect(calls).toContain("https://api.github.com/repositories/42");
+  });
+
+  it("refuses a redirect to any other host, and never sends the token there", async () => {
+    for (const location of [
+      "https://evil.example/steal",
+      "http://api.github.com/repos/o/r",
+      "//evil.example/x",
+      "https://api.github.com.evil.example/x",
+      "https://user:pass@api.github.com/x",
+      "javascript:alert(1)",
+    ]) {
+      const seen: string[] = [];
+      const fetchMock = vi.fn(async (input: string | URL | Request) => {
+        seen.push(String(input));
+        return new Response(null, { status: 302, headers: { location } });
+      });
+      await expect(
+        fetchRepositoryActivity({ owner: "o", repo: "r" }, "test-token", fetchMock as typeof fetch),
+        location,
+      ).rejects.toMatchObject({ kind: "unavailable" });
+      expect(seen, location).toEqual(["https://api.github.com/repos/o/r"]);
+    }
+  });
+
+  it("stops after a few redirects", async () => {
+    let hops = 0;
+    const fetchMock = vi.fn(async () => new Response(null, { status: 301, headers: { location: `/repositories/${++hops}` } }));
+    await expect(fetchRepositoryActivity({ owner: "o", repo: "r" }, "test-token", fetchMock as typeof fetch)).rejects.toMatchObject({ kind: "unavailable" });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
 });
 
 describe("summarizeReviews", () => {

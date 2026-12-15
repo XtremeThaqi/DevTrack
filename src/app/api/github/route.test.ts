@@ -69,6 +69,10 @@ describe("GitHub activity route", () => {
     expect((await body(await call())).data?.state).toBe("no_repository");
     state.project = { id: projectId, repository_url: "https://gitlab.com/o/r" };
     expect((await body(await call())).data?.state).toBe("unsupported_repository");
+    for (const url of ["https://github.com/../user", "https://169.254.169.254/latest", "https://token@github.com/o/r", "https://github.com:8443/o/r"]) {
+      state.project = { id: projectId, repository_url: url };
+      expect((await body(await call())).data?.state, url).toBe("unsupported_repository");
+    }
     state.project = { id: projectId, repository_url: "https://github.com/o/r" };
     vi.stubEnv("GITHUB_TOKEN", "");
     expect((await body(await call())).data?.state).toBe("not_configured");

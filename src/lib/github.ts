@@ -60,12 +60,17 @@ export class GitHubError extends Error {
   }
 }
 
-const namePattern = /^[A-Za-z0-9_.-]{1,100}$/;
+// GitHub owners are letters, digits, hyphens (and underscores for managed
+// users), never starting with a symbol; repositories may also contain dots.
+// Neither can be "." or "..", so a name can never climb out of /repos/.
+const ownerPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
+const repoPattern = /^[A-Za-z0-9_.-]{1,100}$/;
 
 // Accepts https://github.com/<owner>/<repo>, with an optional ".git" suffix,
-// trailing slash, or deeper path (for example /tree/main).
+// trailing slash, or deeper path (for example /tree/main). Anything else,
+// including credentials, a port or another host, is not a repository link.
 export function parseGitHubRepository(value: string | null | undefined): Repository | null {
-  if (!value) return null;
+  if (!value || value.length > 500 || /[\u0000-\u0020\u007f\\]/.test(value)) return null;
   let url: URL;
   try {
     url = new URL(value);
@@ -73,31 +78,56 @@ export function parseGitHubRepository(value: string | null | undefined): Reposit
     return null;
   }
   if (url.protocol !== "https:" || !["github.com", "www.github.com"].includes(url.hostname)) return null;
+  if (url.username || url.password || url.port) return null;
   const [owner, rawRepo] = url.pathname.split("/").filter(Boolean);
   const repo = rawRepo?.replace(/\.git$/, "");
-  if (!owner || !repo || !namePattern.test(owner) || !namePattern.test(repo) || repo === "." || repo === "..") return null;
+  if (!owner || !repo || !ownerPattern.test(owner) || !repoPattern.test(repo) || repo === "." || repo === "..") return null;
   return { owner, repo };
 }
 
 const LIMIT = 10;
+const API = "https://api.github.com";
+const MAX_REDIRECTS = 3;
 
 type Fetch = typeof fetch;
 
-async function github<T>(path: string, token: string, fetchImpl: Fetch): Promise<T> {
-  let response: Response;
+// Every request goes to api.github.com, and so does every redirect it
+// follows (GitHub redirects renamed repositories to /repositories/<id>).
+// A redirect anywhere else is refused, so the token never leaves GitHub's API.
+function apiUrl(path: string, base = API): URL | null {
+  let url: URL;
   try {
-    response = await fetchImpl(`https://api.github.com${path}`, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "DevTrack",
-      },
-      cache: "no-store",
-    });
+    url = new URL(path, base);
   } catch {
-    throw new GitHubError("unavailable", "GitHub could not be reached.");
+    return null;
   }
+  return url.origin === API && !url.username && !url.password ? url : null;
+}
+
+async function github<T>(path: string, token: string, fetchImpl: Fetch): Promise<T> {
+  let url = apiUrl(path);
+  let response: Response | undefined;
+  for (let hop = 0; url && hop <= MAX_REDIRECTS; hop++) {
+    try {
+      response = await fetchImpl(url, {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "DevTrack",
+        },
+        cache: "no-store",
+        redirect: "manual",
+      });
+    } catch {
+      throw new GitHubError("unavailable", "GitHub could not be reached.");
+    }
+    if (![301, 302, 303, 307, 308].includes(response.status)) break;
+    const location = response.headers.get("location");
+    url = location ? apiUrl(location, url.href) : null;
+    response = undefined;
+  }
+  if (!response) throw new GitHubError("unavailable", "GitHub redirected the request somewhere DevTrack does not follow.");
   if (response.ok) return (await response.json()) as T;
   if (response.status === 401)
     throw new GitHubError("unauthorized", "The server's GitHub token was rejected.");
@@ -162,7 +192,7 @@ export async function fetchRepositoryActivity(
   token: string,
   fetchImpl: Fetch = fetch,
 ): Promise<RepositoryActivity> {
-  const base = `/repos/${owner}/${repo}`;
+  const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
   const meta = await github<ApiRepo>(base, token, fetchImpl);
   const [commits, pulls, runs] = await Promise.all([
     github<ApiCommit[]>(`${base}/commits?per_page=${LIMIT}`, token, fetchImpl),
