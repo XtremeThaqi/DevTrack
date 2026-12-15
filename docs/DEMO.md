@@ -2,6 +2,8 @@
 
 `/login` shows **Try the demo** when the server has demo credentials. Visitors land in one shared workspace with sample projects. They can change anything in it, and every change is visible to the next visitor until the hourly reset. The demo contains no Sofra data.
 
+**Production:** the demo is live at <https://devtrack-erblin.vercel.app/login>. `DEVTRACK_DEMO_EMAIL` and `DEVTRACK_DEMO_PASSWORD` are set in the Vercel project's **Production** environment only, as sensitive variables. Preview deployments don't get them, so they show no demo button. The demo never sends email. Registration and password reset do, and production still uses Supabase's built-in email service (about two emails per hour) until custom SMTP is set up; see [`DEPLOYMENT_READINESS.md` § 7](DEPLOYMENT_READINESS.md#7-email-custom-smtp-not-set-up-yet).
+
 ## How it is protected
 
 - **Credentials stay on the server.** `DEVTRACK_DEMO_EMAIL` and `DEVTRACK_DEMO_PASSWORD` are read only by the server action behind the button, and never with a `NEXT_PUBLIC_` prefix. The password is not secret, but it is not shipped to browsers either.
@@ -21,7 +23,7 @@
    where id = '<demo user id>' and email = 'demo@devtrack.example';
    ```
 
-3. Add the credentials to `.env.local` (and to the hosting provider's server-side environment):
+3. Add the credentials to `.env.local`, and to the hosting provider's server-side environment (on Vercel: Production only, as sensitive variables):
 
    ```ini
    DEVTRACK_DEMO_EMAIL=demo@devtrack.example

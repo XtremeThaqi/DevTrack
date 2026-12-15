@@ -1,6 +1,6 @@
 # DevTrack deployment readiness
 
-DevTrack is **not cleared for deployment** until the live gates below pass. Keep it separate from the Sofra repository and database. No GitHub synchronization is part of this release.
+DevTrack is **deployed** at <https://devtrack-erblin.vercel.app> (Vercel project `dev-track`, team `erblin-thaqi`), and every push to `main` deploys to production. Sections 1–5 record how it got there and the gates it passed; [section 6](#6-production) covers the live deployment, and [section 7](#7-email-custom-smtp-not-set-up-yet) covers email, which still uses Supabase's built-in service. Keep DevTrack separate from the Sofra repository and database. No GitHub synchronization is part of this release.
 
 ## 1. Dedicated Supabase project
 
@@ -12,7 +12,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<value>
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Never put a Supabase secret or service-role key in this application. The hosted DevTrack Auth Site URL is verified as `http://localhost:3000`, with exact allowed redirects for `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/callback?next=/auth/update-password`. Email/password sign-up and email confirmation are enabled. Use email addresses whose inboxes you can access for registration and recovery verification. The local `supabase/config.toml` matches these Auth settings; review a full config diff before pushing any other local defaults to the hosted project.
+Never put a Supabase secret or service-role key in this application. The hosted DevTrack Auth Site URL is `https://devtrack-erblin.vercel.app`. The exact allowed redirects are `https://devtrack-erblin.vercel.app/auth/callback` and `https://devtrack-erblin.vercel.app/auth/callback?next=/auth/update-password`, plus the same two paths on `http://localhost:3000` for local development. `supabase/config.toml` keeps the localhost values, so do not push it to the hosted project. Email/password sign-up and email confirmation are enabled. Use email addresses whose inboxes you can access for registration and recovery verification. Review a full config diff before pushing any local Auth defaults to the hosted project.
 
 ## 2. Migrations, only after reviewing the target
 
@@ -165,3 +165,38 @@ NEXT_PUBLIC_APP_URL=https://<final-devtrack-domain>
 Set the Supabase Authentication Site URL to the final HTTPS DevTrack origin and add `https://<final-devtrack-domain>/auth/callback` as an exact allowed redirect. If preview deployments are used, allow only the necessary preview callback origins and set their `NEXT_PUBLIC_APP_URL` to match. Build again after changing any environment value. Do not add a service-role key to Vercel.
 
 Do **not** create a production deployment until the authentication, persistence, and RLS gates above have recorded passing results. Deployment itself remains a separate authorized step.
+
+## 6. Production
+
+DevTrack runs at <https://devtrack-erblin.vercel.app>. It uses the dedicated DevTrack Supabase project `rrhhiyqmexhqbxyzraie`, and every push to `main` deploys to production.
+
+**Production environment variables** (names only; no values are recorded here):
+
+| Variable | Type | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Plain | The DevTrack project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Plain | The publishable key only, never a secret or service-role key |
+| `NEXT_PUBLIC_APP_URL` | Plain | `https://devtrack-erblin.vercel.app`, the base of every email link |
+| `DEVTRACK_DEMO_EMAIL`, `DEVTRACK_DEMO_PASSWORD` | Sensitive, Production only | Turn on **Try the demo**; see [`DEMO.md`](DEMO.md) |
+
+Preview and Development deployments get `NEXT_PUBLIC_SUPABASE_URL` and the keys from a Vercel Marketplace Supabase integration store (`supabase-cinnabar-pocket`). That store is a **different** Supabase project, `hzlzyrlufbortytkajxa`, which is paused. A preview without per-branch overrides therefore has no working database. Point previews at a dedicated test project before relying on them.
+
+**Keep-alive.** On the Free plan, Supabase pauses a project after about a week without activity. `vercel.json` registers a daily Vercel cron job (`0 6 * * *`, 06:00 UTC) that calls `GET /api/health`. The route makes one head-only, anonymous read of `projects`, which returns no rows under row level security. It answers `{"status":"ok"}` (200) or `{"status":"unavailable"}` (503), with no data or error details. The Hobby plan allows one run a day; Vercel may run it at any time within that hour.
+
+### Verification checkpoint — 7 December 2026 (production)
+
+| Gate | Result |
+| --- | --- |
+| Origin protection on `/api/data/[resource]` and `/api/seed-sofra`: `PATCH /api/data/profiles`, `PATCH /api/data/user_preferences` and `POST /api/seed-sofra`. With the app's own `Origin` and no session, 401. With a foreign `Origin` (`https://evil.example`), 403. With `Sec-Fetch-Site: cross-site` and the app's own origin, 403 | Pass |
+| Live Playwright suite against production | Not run: it writes test data to the production database |
+
+## 7. Email: custom SMTP not set up yet
+
+Production still sends auth emails (sign-up confirmation, password reset) through Supabase's built-in service, which allows about **two emails per hour** for the whole project. Beyond that, Supabase refuses with `429 over_email_send_rate_limit`, and the app shows its generic failure message. That is enough for a portfolio demo, but not for real sign-ups.
+
+To add custom SMTP later:
+
+1. Pick a transactional email provider (for example Resend, Postmark, Amazon SES or SendGrid). Verify a sending domain with it (SPF and DKIM records), and create SMTP credentials.
+2. In the Supabase dashboard for **DevTrack**, open **Authentication → Emails → SMTP Settings** and turn on **Enable custom SMTP**. Enter the sender address and name, host, port (usually 465 or 587), username and password. These credentials live only in Supabase, not in this repository or in Vercel.
+3. Open **Authentication → Rate Limits** and raise the email limit to suit the provider's quota.
+4. Register a new account on <https://devtrack-erblin.vercel.app> with an inbox you can read. Check that the confirmation email arrives from the new sender and that its link goes to `https://devtrack-erblin.vercel.app/auth/callback`.
