@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowUpRight, CircleHelp, Inbox, X } from "lucide-react";
+import { safeExternalHref } from "@/lib/safe-url";
 
 export function PageHeading({ eyebrow, title, description, action }: {
   eyebrow: string; title: string; description?: string; action?: ReactNode;
@@ -54,8 +55,12 @@ export function Metric({ label, value, note, tone }: {
   return <div className="metric"><div className="metric-top"><span>{label}</span><CircleHelp size={13} aria-hidden="true" /></div><strong className={tone ? `metric-${tone}` : ""}>{value}</strong><small>{note}</small></div>;
 }
 
-export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="inline-link" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in new tab)</span></a>;
+// Opens an http(s) link in a new tab. Any other value (javascript:, data:,
+// relative or malformed) is shown as plain text, never as a link.
+export function ExternalLink({ href, children }: { href: string | null | undefined; children: ReactNode }) {
+  const safe = safeExternalHref(href);
+  if (!safe) return <span>{children}</span>;
+  return <a className="inline-link" href={safe} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in new tab)</span></a>;
 }
 
 export function Modal({ open, title, description, onClose, children, className = "" }: {

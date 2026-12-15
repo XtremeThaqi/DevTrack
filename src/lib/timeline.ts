@@ -1,5 +1,6 @@
 import type { GitHubResult, RepositoryActivity } from "./github";
 import { isReviewNote, isVerificationNote } from "./verification";
+import { safeExternalHref } from "./safe-url";
 
 export type TimelineKind = "pull" | "commit" | "run" | "day" | "task" | "verification" | "review";
 
@@ -47,16 +48,6 @@ export function formatTimelineDate(date: string) {
     : new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-function safeLink(value: string | null) {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 export function githubTimelineItems(activity: RepositoryActivity): TimelineItem[] {
   const items: TimelineItem[] = [];
   for (const pull of activity.pulls) {
@@ -67,7 +58,7 @@ export function githubTimelineItems(activity: RepositoryActivity): TimelineItem[
       title: `#${pull.number} ${pull.title}`,
       date: pull.updatedAt,
       detail: `${pull.state} · ${pull.author}`,
-      href: pull.url,
+      href: safeExternalHref(pull.url),
     });
   }
   for (const commit of activity.commits) {
@@ -79,7 +70,7 @@ export function githubTimelineItems(activity: RepositoryActivity): TimelineItem[
       title: commit.message.split("\n")[0] || commit.sha,
       date: commit.date,
       detail: `${commit.sha} · ${commit.author}`,
-      href: commit.url,
+      href: safeExternalHref(commit.url),
     });
   }
   for (const run of activity.runs) {
@@ -90,7 +81,7 @@ export function githubTimelineItems(activity: RepositoryActivity): TimelineItem[
       title: `${run.name} #${run.runNumber}`,
       date: run.createdAt,
       detail: run.status === "completed" ? (run.conclusion ?? "completed") : run.status.replace(/_/g, " "),
-      href: run.url,
+      href: safeExternalHref(run.url),
     });
   }
   return items;
@@ -106,7 +97,7 @@ export function savedTimelineItems(records: SavedTimelineRecords): TimelineItem[
       title: log.title,
       date: log.occurred_on ?? log.created_at,
       detail: log.occurred_on ? "Work day" : "Added",
-      href: safeLink(log.source_url),
+      href: safeExternalHref(log.source_url),
     });
   }
   for (const task of records.tasks) {

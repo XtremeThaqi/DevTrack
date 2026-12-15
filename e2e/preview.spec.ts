@@ -90,3 +90,42 @@ test("responsive navigation and focus stay usable", async ({
   );
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("script payloads in a session project render as inert text", async ({
+  page,
+}) => {
+  const dialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.dismiss();
+  });
+  const payload = `<img src=x onerror="window.__xss=1;alert(1)">`;
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "New project" }).click();
+  const form = page.getByRole("dialog", { name: "New session project" });
+  await form.getByRole("textbox", { name: "Project name" }).fill(`XSS ${payload}`);
+  await form
+    .getByRole("textbox", { name: "Description" })
+    .fill(`<script>window.__xss=1</script> [x](javascript:alert(1))`);
+  await form
+    .getByRole("textbox", { name: "Repository URL" })
+    .fill(`https://github.com/x/y"><svg/onload=alert(1)>`);
+  await form.getByRole("button", { name: "Apply for session" }).click();
+  const row = page.locator("article.project-row").filter({ hasText: `XSS ${payload}` });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("[x](javascript:alert(1))");
+  await row.getByRole("link", { name: "Open" }).click();
+  await expect(page.getByText(`XSS ${payload}`).first()).toBeVisible();
+  const findings = await page.evaluate(() => {
+    const bad: string[] = [];
+    if ((window as unknown as { __xss?: unknown }).__xss !== undefined) bad.push("window.__xss was set");
+    for (const element of document.querySelectorAll("*"))
+      for (const attribute of element.attributes)
+        if (attribute.name.toLowerCase().startsWith("on") || /^\s*(javascript|data):/i.test(attribute.value))
+          bad.push(`${element.tagName} ${attribute.name}`);
+    if (document.querySelector('img[src="x"], iframe')) bad.push("payload element in the DOM");
+    return bad;
+  });
+  expect(findings).toEqual([]);
+  expect(dialogs).toEqual([]);
+});

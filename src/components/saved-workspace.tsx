@@ -22,6 +22,7 @@ import { boardColumns, type BoardColumn, type Project } from "@/lib/mock-data";
 import { SectionSkeleton } from "./workspace-skeleton";
 import { dataRequest, listAll } from "@/lib/data-client";
 import { runExclusive } from "@/lib/run-exclusive";
+import { safeExternalHref } from "@/lib/safe-url";
 import { formatDeadline, projectHref } from "@/lib/utils";
 import { isArchitectureDocument, isReviewNote, isVerificationNote, newVerificationKey } from "@/lib/verification";
 import { CiRuns } from "./ci-runs";
@@ -707,10 +708,10 @@ export function SavedWorkspace({
                           {item.evidence_state}
                         </EvidenceTag>
                       )}
-                      {item.source_url && (
+                      {safeExternalHref(item.source_url) && (
                         <a
                           className="inline-link ml-2"
-                          href={item.source_url}
+                          href={safeExternalHref(item.source_url)!}
                           target="_blank"
                           rel="noreferrer"
                         >
