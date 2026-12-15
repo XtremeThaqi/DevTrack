@@ -62,6 +62,7 @@ It is built for students, bootcamp and apprenticeship developers, and solo devel
   - The demo account's email and password are environment variables that only the server reads.
   - A database trigger on `auth.users` protects the accounts listed in `private.locked_accounts`. It refuses changes to their password, email and phone, and refuses deleting them, whichever client sends the request.
   - Other accounts are unaffected.
+  - `private.locked_accounts` has row-level security with no policies (migration `202612150009`), so no client role can read it even if a grant is added by mistake.
 - **An hourly reset with `pg_cron`.** A `pg_cron` job rebuilds the demo workspace every hour inside the database, so no secret key is needed anywhere.
   - The reset acts only on the single locked demo account. If it can't identify that account exactly, it stops before changing any row.
   - It also signs out demo sessions that have been idle for more than 24 hours.
@@ -73,7 +74,7 @@ It is built for students, bootcamp and apprenticeship developers, and solo devel
 - **Security headers.**
   - Every response carries a Content-Security-Policy with a fresh nonce per request (`src/proxy.ts`, `src/lib/security-headers.ts`). Scripts need the nonce, and the page connects only to its own origin, because Supabase and GitHub are called by the server.
   - The other headers are `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `strict-origin-when-cross-origin` and a minimal Permissions-Policy. `X-Powered-By` is off.
-- **Record limits.** An account can keep 100 projects, 5,000 tasks and 200 documents, among other limits. The shared demo has lower limits. The data API enforces them (`src/lib/record-limits.ts`). A database trigger that also enforces them for direct Data API calls is proposed in `supabase/proposed/202612150008_record_limits.sql`. Request bodies are limited to 1 MB.
+- **Record limits.** An account can keep 100 projects, 5,000 tasks and 200 documents, among other limits. The shared demo has lower limits. The data API checks them first, for a clear message (`src/lib/record-limits.ts`). A database trigger enforces them for every insert, including direct Data API calls (migration `202612150008`). Request bodies are limited to 1 MB.
 
 ## Tests
 

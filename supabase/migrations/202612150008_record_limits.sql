@@ -9,7 +9,8 @@
 --
 -- Over the limit, an insert fails with SQLSTATE 54000
 -- (program_limit_exceeded); DevTrack's API turns that into a 409 message.
--- Updates and deletes are not affected. The hourly demo reset stays well
+-- Rows a client inserts for another account are left to RLS, which refuses
+-- them. Updates and deletes are not affected. The hourly demo reset stays well
 -- under the demo limits (4 projects, 23 tasks, 8 milestones, 7 notes,
 -- 6 documents, 2 reports).
 
@@ -25,6 +26,14 @@ declare
   max_rows integer;
   current_rows bigint;
 begin
+  -- A client inserting a row for another account: leave it to RLS, which
+  -- refuses it (42501). Counting here would answer first, and tell the caller
+  -- whether that other account is at its limit. Without a signed-in caller
+  -- (the hourly reset, run by pg_cron), auth.uid() is null and the limit
+  -- applies as usual.
+  if (select auth.uid()) is not null and new.user_id is distinct from (select auth.uid()) then
+    return new;
+  end if;
   -- One insert at a time per account and table, so two concurrent requests
   -- cannot both pass the count. Released at the end of the transaction.
   perform pg_advisory_xact_lock(hashtextextended(tg_table_name || ':' || new.user_id::text, 0));
