@@ -223,6 +223,17 @@ test("saved work survives sessions and is isolated between accounts", async ({
     await expect(page.getByRole("combobox", { name: "Show" }).locator("option")).toHaveText([
       "All notes (1)", "Dev log (1)", "Verification (0)", "Review (0)",
     ]);
+    // At 375px too, the menu sits at the top right of the note, beside its
+    // title, not on a row of its own.
+    const desktopSize = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 812 });
+    const noteTitle = await page.getByRole("heading", { name: `Day ${marker}` }).boundingBox();
+    const noteMenu = await page.getByRole("button", { name: `Actions for Day ${marker}` }).boundingBox();
+    expect(noteTitle && noteMenu).toBeTruthy();
+    expect(noteMenu!.y).toBeLessThan(noteTitle!.y + noteTitle!.height);
+    expect(noteMenu!.x).toBeGreaterThan(noteTitle!.x + noteTitle!.width - 1);
+    expect(noteMenu!.x + noteMenu!.width).toBeLessThanOrEqual(375);
+    if (desktopSize) await page.setViewportSize(desktopSize);
     await page.getByRole("button", { name: `Actions for Day ${marker}` }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await expect(page.getByRole("dialog", { name: "Edit dev log" })).toBeVisible();
