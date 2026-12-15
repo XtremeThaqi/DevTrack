@@ -11,7 +11,7 @@ DevTrack is a project tracker for developers who need to show their work, not ju
 
 It is built for students, bootcamp and apprenticeship developers, and solo developers who report to a mentor, a reviewer or a client. They are the people who get asked "what did you do this week, and how do you know it works?"
 
-**Live demo:** _link coming soon_ <!-- Replace with the deployed URL. On /login, "Try the demo" opens a shared sample workspace without an account. -->
+**Live demo:** [devtrack-erblin.vercel.app/login](https://devtrack-erblin.vercel.app/login). Click **Try the demo** on the sign-in page to open a shared sample workspace without an account. It resets every hour.
 
 ![The DevTrack dashboard in the shared demo: project and task totals, the project list, upcoming deadlines and the task status chart](docs/screenshots/dashboard.png)
 
