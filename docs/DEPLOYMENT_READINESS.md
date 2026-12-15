@@ -179,7 +179,9 @@ DevTrack runs at <https://devtrack-erblin.vercel.app>. It uses the dedicated Dev
 | `NEXT_PUBLIC_APP_URL` | Plain | `https://devtrack-erblin.vercel.app`, the base of every email link |
 | `DEVTRACK_DEMO_EMAIL`, `DEVTRACK_DEMO_PASSWORD` | Sensitive, Production only | Turn on **Try the demo**; see [`DEMO.md`](DEMO.md) |
 
-Preview and Development deployments get `NEXT_PUBLIC_SUPABASE_URL` and the keys from a Vercel Marketplace Supabase integration store (`supabase-cinnabar-pocket`). That store is a **different** Supabase project, `hzlzyrlufbortytkajxa`, which is paused. A preview without per-branch overrides therefore has no working database. Point previews at a dedicated test project before relying on them.
+Preview and Development deployments have **no** Supabase variables. On 15 December 2026, the Vercel Marketplace Supabase store `supabase-cinnabar-pocket` (a different, paused Supabase project, `hzlzyrlufbortytkajxa`) was disconnected from `dev-track`. While it was suspended, it blocked every deployment with "Resource provisioning failed". The old per-branch preview overrides were removed the same day. A preview therefore builds without persistence and shows the unconfigured state. Point previews at a dedicated test project, never at production, before relying on them.
+
+**GitHub activity is off.** No `GITHUB_TOKEN` is set in any environment, so project pages show "GitHub access not configured" and read nothing from GitHub. The server would use that token to read activity for any repository URL a signed-in user saves, and registration is open. So if GitHub activity is re-enabled, use only a **fine-grained** token limited to **public repositories**, with read-only access. Never use a classic token or one with access to private repositories: anyone who registers could then read their commits and pull requests. Removing the old token from Vercel doesn't revoke it; revoke it at GitHub → Settings → Developer settings.
 
 **Keep-alive.** On the Free plan, Supabase pauses a project after about a week without activity. `vercel.json` registers a daily Vercel cron job (`0 6 * * *`, 06:00 UTC) that calls `GET /api/health`. The route makes one anonymous read of `projects`. The anonymous role has no table privileges, so Postgres answers `42501 permission denied`; that answer proves the database is up and counts as activity. The route returns `{"status":"ok"}` (200) for it, and `{"status":"unavailable"}` (503) for any other error, with no data or error details. The Hobby plan allows one run a day; Vercel may run it at any time within that hour.
 
@@ -189,6 +191,23 @@ Preview and Development deployments get `NEXT_PUBLIC_SUPABASE_URL` and the keys 
 | --- | --- |
 | Origin protection on `/api/data/[resource]` and `/api/seed-sofra`: `PATCH /api/data/profiles`, `PATCH /api/data/user_preferences` and `POST /api/seed-sofra`. With the app's own `Origin` and no session, 401. With a foreign `Origin` (`https://evil.example`), 403. With `Sec-Fetch-Site: cross-site` and the app's own origin, 403 | Pass |
 | Live Playwright suite against production | Not run: it writes test data to the production database |
+
+### Verification checkpoint — 15 December 2026 (production)
+
+Target: <https://devtrack-erblin.vercel.app>, commit `67d6bc5` on `main`, with the dedicated DevTrack Supabase project `rrhhiyqmexhqbxyzraie`. No credentials or addresses are recorded here.
+
+| # | Gate | Result |
+| --- | --- | --- |
+| 1 | `DEVTRACK_DEMO_EMAIL` and `DEVTRACK_DEMO_PASSWORD` set in Production only, as sensitive variables | Pass |
+| 2 | The disconnected Marketplace store's 7 variables are gone; the Production variables are present | Pass |
+| 3 | Production deploys of `a400342` and `67d6bc5` | Pass (the first attempt was blocked by the suspended store; see above) |
+| 4 | **Try the demo** on `/login` signs into the seeded demo, with its four sample projects | Pass |
+| 5 | The demo can't change its password, in the app ("The shared demo account's password and email can't be changed.") or directly through Supabase Auth with the publishable key; the original password still signs in | Pass |
+| 6 | `GET /api/health` returns 200 `{"status":"ok"}` with `Cache-Control: no-store` | Pass, after `67d6bc5` (the first version treated Postgres's `42501` answer as a failure and returned 503) |
+| 7 | Vercel cron job registered: `/api/health` at `0 6 * * *` | Pass |
+| 8 | Origin protection: own origin 401 when signed out, foreign origin 403, `Sec-Fetch-Site: cross-site` 403 | Pass |
+| 9 | Registration with a real inbox: the confirmation email arrives, its link goes to `https://devtrack-erblin.vercel.app/auth/callback` (not localhost), and opening it signs the new account in; Supabase records the address as confirmed | Pass |
+| 10 | `npm run lint`, `npm run typecheck`, `npm test` (112 tests) | Pass |
 
 ## 7. Email: custom SMTP not set up yet
 
