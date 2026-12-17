@@ -30,7 +30,7 @@ The import stores only supplied facts:
 
 - Day 2 merged on 11 November 2026.
 - Day 3 authentication and authorization were implemented, with PR #3 open and unmerged at the last report.
-- Commit `d55c1fe` contains test-safety fixes.
+- Commit [`d55c1fe`](https://github.com/XtremeThaqi/praktika-p2-thaqi/commit/d55c1fea2430aadf038fa34dcab3c58a01a8cb31) in the Sofra repository contains test-safety fixes.
 - SQLite and isolated MariaDB each had 37 passing tests and 203 assertions.
 - The final reported GitHub Actions run had three passing jobs.
 - The deadline was 6 December 2026, 23:59 Europe/Pristina.
