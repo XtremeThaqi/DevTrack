@@ -84,7 +84,7 @@ Not covered in Phase 1:
 
 ### Verification checkpoint — 11 December 2026 (Phase 1, signed-in review)
 
-Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` after merging `feat/overview-timeline` (Activity timeline on project Overview) and `d8ac5d5` (sign-out uses scope `local`, which resolves the global sign-out observation above). No credentials or addresses are recorded here. **Result: every Phase 1 gate passes (the password reset gate passed later the same day; see below).** Deployment itself is still a separate, authorized step.
+Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only, from `main` after merging `feat/overview-timeline` (Activity timeline on project Overview) and `87816be` (sign-out uses scope `local`, which resolves the global sign-out observation above). No credentials or addresses are recorded here. **Result: every Phase 1 gate passes (the password reset gate passed later the same day; see below).** Deployment itself is still a separate, authorized step.
 
 | Gate | Result |
 | --- | --- |
@@ -135,7 +135,7 @@ Target: the dedicated DevTrack project `rrhhiyqmexhqbxyzraie` only. Setup, the h
 | `npm run lint`, `npm run typecheck`, `npm test` (104), the build with Supabase values, preview Playwright (15), live Playwright (4) | Pass |
 | Signed-in accessibility review of the seeded demo at 1280, 768 and 375px | Pass: no findings |
 
-Bug found and fixed: after signing in, Home showed "Sign in to continue." and no projects until a reload, because the project list was loaded only on the first page (`/login`, where it gets a 401). This affected normal sign-in too (commit `9fea249`). A live-test assertion covers it; it failed before the fix.
+Bug found and fixed: after signing in, Home showed "Sign in to continue." and no projects until a reload, because the project list was loaded only on the first page (`/login`, where it gets a 401). This affected normal sign-in too (commit `57fc3ce`). A live-test assertion covers it; it failed before the fix.
 
 Open items:
 - Sessions build up for the demo. Each browser that leaves without signing out keeps a session in `auth.sessions`, and the hourly reset does not touch Auth tables. Supabase session time limits need a paid plan. Pruning demo sessions that have been idle for a day would need a change to the reset function.
@@ -194,16 +194,16 @@ Preview and Development deployments have **no** Supabase variables. On 15 Decemb
 
 ### Verification checkpoint — 15 December 2026 (production)
 
-Target: <https://devtrack-erblin.vercel.app>, commit `67d6bc5` on `main`, with the dedicated DevTrack Supabase project `rrhhiyqmexhqbxyzraie`. No credentials or addresses are recorded here.
+Target: <https://devtrack-erblin.vercel.app>, commit `ccadf36` on `main`, with the dedicated DevTrack Supabase project `rrhhiyqmexhqbxyzraie`. No credentials or addresses are recorded here.
 
 | # | Gate | Result |
 | --- | --- | --- |
 | 1 | `DEVTRACK_DEMO_EMAIL` and `DEVTRACK_DEMO_PASSWORD` set in Production only, as sensitive variables | Pass |
 | 2 | The disconnected Marketplace store's 7 variables are gone; the Production variables are present | Pass |
-| 3 | Production deploys of `a400342` and `67d6bc5` | Pass (the first attempt was blocked by the suspended store; see above) |
+| 3 | Production deploys of `2cd777f` and `ccadf36` | Pass (the first attempt was blocked by the suspended store; see above) |
 | 4 | **Try the demo** on `/login` signs into the seeded demo, with its four sample projects | Pass |
 | 5 | The demo can't change its password, in the app ("The shared demo account's password and email can't be changed.") or directly through Supabase Auth with the publishable key; the original password still signs in | Pass |
-| 6 | `GET /api/health` returns 200 `{"status":"ok"}` with `Cache-Control: no-store` | Pass, after `67d6bc5` (the first version treated Postgres's `42501` answer as a failure and returned 503) |
+| 6 | `GET /api/health` returns 200 `{"status":"ok"}` with `Cache-Control: no-store` | Pass, after `ccadf36` (the first version treated Postgres's `42501` answer as a failure and returned 503) |
 | 7 | Vercel cron job registered: `/api/health` at `0 6 * * *` | Pass |
 | 8 | Origin protection: own origin 401 when signed out, foreign origin 403, `Sec-Fetch-Site: cross-site` 403 | Pass |
 | 9 | Registration with a real inbox: the confirmation email arrives, its link goes to `https://devtrack-erblin.vercel.app/auth/callback` (not localhost), and opening it signs the new account in; Supabase records the address as confirmed | Pass |
@@ -229,7 +229,7 @@ Scope: the code on `main`, tested on localhost against the dedicated Supabase pr
 
 Gates: `npm run lint`, `npm run typecheck`, `npm test` (149 tests in 22 files), the build with and without the Supabase values, preview Playwright (24 passed), live Playwright (10 passed).
 
-Production, after the migrations were applied and `main` was fast-forwarded to `db42651` (deployed 15 December, 20:27 UTC), on <https://devtrack-erblin.vercel.app>. The demo was only read, and the check signed out afterwards.
+Production, after the migrations were applied and `main` was fast-forwarded to `b2520b4` (deployed 15 December, 20:27 UTC), on <https://devtrack-erblin.vercel.app>. The demo was only read, and the check signed out afterwards.
 
 | Check | Result |
 | --- | --- |
